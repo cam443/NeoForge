@@ -24,7 +24,9 @@ echo "== 1. deckcheck con el paquete"
 # En espanyol: varias comprobaciones miran el texto traducido (ver linux/probar.sh).
 JAVA_TOOL_OPTIONS="-Duser.language=es -Duser.country=ES" \
     timeout 600 "$CONSOLA" deckcheck > "$OUT/deckcheck.log" 2>&1
-tail -15 "$OUT/deckcheck.log"
+tail -4 "$OUT/deckcheck.log"
+# Los que no han pasado, por su nombre, y lo que tardo el buscador.
+grep -E '\bFALLO\b|\[MAL\]|^ +busqueda "' "$OUT/deckcheck.log" || true
 # La del tiempo del buscador mide una maquina, no el programa (ver mac/probar.sh).
 TIEMPO='El buscador responde en menos de'
 if grep -E '\bFALLO\b|\[MAL\]' "$OUT/deckcheck.log" | grep -vq "$TIEMPO" \
@@ -52,6 +54,8 @@ find "$APP/datos" -name 'neo.log' -exec cp {} "$OUT/" \; 2>/dev/null || true
 
 echo "== 4. Limpiar"
 rm -rf "${APP:?}/datos"
+# El perfil lo escribe el juego en cada arranque, con la ruta de esta maquina.
+rm -f "${APP:?}/forge.profile.properties"
 rm -f "${APP:?}/NeoForge-prueba.exe" "${APP:?}/app/NeoForge-prueba.cfg"
 if [ -e "$APP/datos" ] || [ -e "$CONSOLA" ]; then
     echo "::error::el paquete no ha quedado limpio (algo sigue abierto)"
