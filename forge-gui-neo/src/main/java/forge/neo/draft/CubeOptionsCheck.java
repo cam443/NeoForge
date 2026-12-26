@@ -109,10 +109,13 @@ public final class CubeOptionsCheck {
         final CubeOptions piles = CubeOptions.fromFlags(new CubeOptions(true, 4, false, true).flags());
         check(!old.piles && !oldCmd.piles && !two.piles && "0p2d".equals(two.flags()) && "1p4s".equals(piles.flags())
                 && piles.piles && piles.commander && piles.players == 4, "y los sobres por montones tambien");
-        final CubeOptions house = CubeOptions.fromFlags(new CubeOptions(true, 0, false, true, true).flags());
-        check(!old.houseRules && !oldCmd.houseRules && !piles.houseRules && "1sh".equals(house.flags()) && house.houseRules
-                && house.piles && !new CubeOptions(false, 0, false, false, true).houseRules,
-                "y las reglas de la casa, apagadas si no se piden y solo con Commander");
+        final CubeOptions all = CubeOptions.fromFlags(new CubeOptions(true, 0, false, true).withHouse(true, true, true).flags());
+        final CubeOptions mono = CubeOptions.fromFlags(new CubeOptions(true, 0, false).withHouse(false, true, false).flags());
+        final CubeOptions off = new CubeOptions(false, 0, false).withHouse(true, true, true);
+        check("1slmb".equals(all.flags()) && all.taggedLegends && all.monoPartner && all.onePartner && all.piles
+                        && !mono.taggedLegends && mono.monoPartner && !mono.onePartner && "0".equals(off.flags())
+                        && !piles.taggedLegends && !piles.monoPartner && !piles.onePartner,
+                "y las reglas de la casa, cada una por su lado, apagadas de fabrica y solo con Commander");
         final NeoDraft d = DraftSeason.startDraft(DraftSeason.specOfCube("Legacy prueba", two));
         check(d == null, "una temporada de un cubo que ya no esta no abre nada");
     }
@@ -492,22 +495,35 @@ public final class CubeOptionsCheck {
     }
 
     private static void checkHouse() {
+        // Un cubo con unas cuantas etiquetadas que no son legendarias, criaturas o no.
+        final String csv = commanderCubeCsv(new ArrayList<>(), new ArrayList<>());
+        final StringBuilder more = new StringBuilder();
+        final List<String> extra = List.of("Grizzly Bears", "Hill Giant", "Gray Ogre", "Craw Wurm", "Dune-Brood Nephilim",
+                "Sol Ring");
+        for (final String line : csv.split("(?<=\r\n)")) {
+            boolean keep = true;
+            for (final String name : extra) {
+                keep &= !line.startsWith("\"" + name + "\"");
+            }
+            more.append(keep ? line : "");
+        }
+        for (final String name : extra) {
+            more.append('"').append(name).append("\",\"3\",\"x\",\"\",\"mainboard\",\"false\",\"Commander\",\"\"\r\n");
+        }
+        final CubeCobra.Imported in = importCsv(more.toString());
+        if (in == null) {
+            return;
+        }
+        final CubeOptions all = new CubeOptions(true, 4, false, true).withHouse(true, true, true);
         final PaperCard bears = card("Grizzly Bears");
         final PaperCard nephilim = card("Dune-Brood Nephilim");
-        final HouseCommanders first = HouseCommanders.forDraft();
-        final File list = HouseCommanders.listFile();
-        check(list.exists() && !first.dress(bears).getRules().canBeCommander()
-                        && first.dress(nephilim).getRules().canBeCommander(),
-                "de fabrica solo los Nephilim, y la lista queda en un fichero");
-        final List<String> names = new ArrayList<>(forge.util.FileUtil.readFile(list));
-        names.add("Grizzly Bears");
-        forge.util.FileUtil.writeFile(list, names);
-        final HouseCommanders house = HouseCommanders.forDraft();
+        final HouseCommanders house = HouseCommanders.forDraft(cube(in.name), all);
         check(house.dress(bears).getRules().canBeCommander() && house.dress(nephilim).getRules().canBeCommander()
                         && house.dress(nephilim).getRules().getColorIdentity().countColors() == 4
-                        && !house.dress(card("Hill Giant")).getRules().canBeCommander()
-                        && !house.dress(card("Llanowar Elves")).getRules().canBeCommander(),
-                "son legendarias las de la lista, y ninguna otra");
+                        && house.dress(card("Sol Ring")).getRules().getType().isLegendary()
+                        && !house.dress(card("Sol Ring")).getRules().canBeCommander()
+                        && !house.dress(card("Llanowar Elves")).getRules().getType().isLegendary(),
+                "toda carta con la etiqueta Commander es legendaria, y ninguna otra");
         check(!bears.getRules().canBeCommander() && !nephilim.getRules().getType().isLegendary()
                         && card("Dune-Brood Nephilim").getRules() == nephilim.getRules(),
                 "las cartas de la base de datos no cambian");
@@ -516,28 +532,36 @@ public final class CubeOptionsCheck {
                         && pair(house, "Pir, Imaginative Rascal", "Tymna the Weaver")
                         && pair(house, "Wilson, Refined Grizzly", "Tymna the Weaver")
                         && pair(house, "Tymna the Weaver", "Raised by Giants")
-                        && pair(house, "Krenko, Mob Boss", "Raised by Giants"),
-                "los de un color y todos los companeros se juntan entre si y con un Background");
+                        && pair(house, "Krenko, Mob Boss", "Raised by Giants")
+                        && pair(house, "Grizzly Bears", "Krenko, Mob Boss"),
+                "con las tres, los de un color y todos los companeros se juntan entre si y con un Background");
         check(!pair(house, "Raised by Giants", "Criminal Past") && !pair(house, "Niv-Mizzet, Parun", "Krenko, Mob Boss")
                         && !pair(house, "Niv-Mizzet, Parun", "Raised by Giants")
                         && !pair(house, "Dune-Brood Nephilim", "Krenko, Mob Boss"),
                 "pero no dos Backgrounds, ni una de varios colores que no tenga companero");
 
-        // Un cubo con esas criaturas, draft entero y al disco.
-        final List<PaperCard> commanders = new ArrayList<>();
-        final String csv = commanderCubeCsv(commanders, new ArrayList<>());
-        final StringBuilder more = new StringBuilder(csv);
-        final List<String> extra = List.of("Grizzly Bears", "Hill Giant", "Gray Ogre", "Craw Wurm", "Dune-Brood Nephilim");
-        for (final String name : extra) {
-            if (!csv.contains("\"" + name + "\"")) {
-                more.append('"').append(name).append("\",\"3\",\"x\",\"\",\"mainboard\",\"false\",\"Commander\",\"\"\r\n");
-            }
-        }
-        final CubeCobra.Imported in = importCsv(more.toString());
-        if (in == null) {
-            return;
-        }
-        final NeoDraft d = DraftSeason.startDraft(DraftSeason.specOfCube(in.name, new CubeOptions(true, 4, false, true, true)));
+        // Cada una sola hace solo lo suyo.
+        final CubeOptions plain = new CubeOptions(true, 4, false, true);
+        final HouseCommanders legends = HouseCommanders.forDraft(cube(in.name), plain.withHouse(true, false, false));
+        final HouseCommanders mono = HouseCommanders.forDraft(cube(in.name), plain.withHouse(false, true, false));
+        final HouseCommanders one = HouseCommanders.forDraft(cube(in.name), plain.withHouse(false, false, true));
+        check(HouseCommanders.forDraft(cube(in.name), plain) == null
+                        && legends.dress(bears).getRules().canBeCommander()
+                        && !pair(legends, "Isamaru, Hound of Konda", "Krenko, Mob Boss")
+                        && !pair(legends, "Pir, Imaginative Rascal", "Tymna the Weaver"),
+                "solo las legendarias: nadie gana companero");
+        check(mono.dress(bears) == bears && pair(mono, "Isamaru, Hound of Konda", "Krenko, Mob Boss")
+                        && pair(mono, "Isamaru, Hound of Konda", "Tymna the Weaver")
+                        && !pair(mono, "Krenko, Mob Boss", "Raised by Giants"),
+                "solo las de un color: se juntan con otra o con un Partner, y con un Background no");
+        check(one.dress(bears) == bears && pair(one, "Pir, Imaginative Rascal", "Tymna the Weaver")
+                        && pair(one, "Tymna the Weaver", "Raised by Giants")
+                        && !pair(one, "Isamaru, Hound of Konda", "Krenko, Mob Boss")
+                        && !pair(one, "Isamaru, Hound of Konda", "Raised by Giants"),
+                "solo los companeros: se juntan los que ya lo tenian, y con un Background");
+
+        // Un draft entero con las tres, y al disco.
+        final NeoDraft d = DraftSeason.startDraft(DraftSeason.specOfCube(in.name, all));
         while (d != null && !d.isDone()) {
             PaperCard take = d.currentCards().get(0);
             for (final PaperCard c : d.currentCards()) {
@@ -584,13 +608,13 @@ public final class CubeOptionsCheck {
                 side.add(card(name), 1);
             }
         }
-        HouseCommanders.forDraft().mark(mine);
+        house.mark(mine);
         FModel.getDecks().getDraft().add(g);
         final DraftDeckContext context = new DraftDeckContext(DraftRun.of(NAME));
         final DeckEditor editor = DeckEditor.copyOf(context, DraftRun.of(NAME).getDeck());
         check(editor.canCommand(bears) && !editor.canCommand(card("Llanowar Elves")) && editor.setCommander(bears)
                         && editor.commanders().size() == 1 && !editor.canAddSecondCommander(card("Niv-Mizzet, Parun")),
-                "en el editor, los osos de la lista mandan");
+                "en el editor, los osos etiquetados mandan");
         final boolean second = editor.setCommander(card("Isamaru, Hound of Konda"));
         check(second && editor.commanders().size() == 2, "y se les junta otra de un color " + editor.commanders());
         editor.autoBuildFromPool();
@@ -603,7 +627,7 @@ public final class CubeOptionsCheck {
                         && HouseCommanders.of(saved) != null, "Montar solo respeta la pareja y es legal ("
                         + saved.get(DeckSection.Commander).toFlatList() + ", " + savedProblem + ")");
         final Deck normal = new Deck(saved, "normal");
-        normal.getTags().remove(HouseCommanders.TAG);
+        normal.getTags().removeAll(List.of(HouseCommanders.LEGENDS, HouseCommanders.MONO, HouseCommanders.PARTNERS));
         check(CommanderDraft.problem(normal) != null, "sin la marca, ese mismo mazo no vale: " + CommanderDraft.problem(normal));
 
         // Y en cualquier zona: los que van en el mazo tambien son legendarios.

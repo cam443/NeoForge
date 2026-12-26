@@ -309,7 +309,7 @@ public final class NeoDraft implements PackSource {
             }
         });
         try {
-            final BoosterDraft d = options.commander ? CommanderCubeDraft.create(piles, options.houseRules ? HouseCommanders.forDraft() : null)
+            final BoosterDraft d = options.commander ? CommanderCubeDraft.create(piles, HouseCommanders.forDraft(chosen, options))
                     : options.noBasics ? NoBasicsDraft.create(piles)
                     : piles != null ? pileDraft(piles)
                     : BoosterDraft.createDraft(LimitedPoolType.Custom);

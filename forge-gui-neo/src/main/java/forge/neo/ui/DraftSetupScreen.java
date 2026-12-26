@@ -115,12 +115,18 @@ public class DraftSetupScreen extends BorderPane {
     private final HBox cubePlayers = new HBox(6);
     private final Label cubeNote = new Label();
     /** Sobres por montones en vez de barajar todo junto ({@link CubePiles}). */
-    private final javafx.scene.control.CheckBox cubeHouse =
-            new javafx.scene.control.CheckBox(NeoText.get("draftNew.houseCommanders"));
+    private final javafx.scene.control.CheckBox houseLegends =
+            new javafx.scene.control.CheckBox(NeoText.get("draftNew.house.legends"));
+    private final javafx.scene.control.CheckBox houseMono =
+            new javafx.scene.control.CheckBox(NeoText.get("draftNew.house.mono"));
+    private final javafx.scene.control.CheckBox housePartners =
+            new javafx.scene.control.CheckBox(NeoText.get("draftNew.house.partners"));
+    /** Reglas de la casa, sueltas; solo con Commander. */
+    private final VBox houseBox = new VBox(6, houseLegends, houseMono, housePartners);
     private final javafx.scene.control.CheckBox cubePiles =
             new javafx.scene.control.CheckBox(NeoText.get("draftNew.piles"));
     private final Label pilesNote = new Label();
-    private final VBox cubeBox = new VBox(6, cubePlayers, cubeCommander, cubeHouse, cubeNoBasics, cubePiles, pilesNote, cubeNote);
+    private final VBox cubeBox = new VBox(6, cubePlayers, cubeCommander, houseBox, cubeNoBasics, cubePiles, pilesNote, cubeNote);
     /** El cubo para el que estan puestas las casillas, y si "Commander" la puso su receta. */
     private String preparedCube;
     private boolean commanderByRecipe;
@@ -226,10 +232,14 @@ public class DraftSetupScreen extends BorderPane {
         pager.fitTo(scroll, grid, UiScale.px(210), UiScale.px(50), 8);
 
         cubeCommander.getStyleClass().add("caption");
-        cubeHouse.getStyleClass().add("caption");
-        cubeHouse.setId("draft-house-commanders");
-        cubeHouse.setWrapText(true);
-        VBox.setMargin(cubeHouse, new Insets(0, 0, 0, 24));
+        houseLegends.setId("draft-house-legends");
+        houseMono.setId("draft-house-mono");
+        housePartners.setId("draft-house-partners");
+        for (final javafx.scene.control.CheckBox box : List.of(houseLegends, houseMono, housePartners)) {
+            box.getStyleClass().add("caption");
+            box.setWrapText(true);
+        }
+        houseBox.setPadding(new Insets(0, 0, 0, 24));
         cubeNoBasics.getStyleClass().add("caption");
         cubeNoBasics.setId("draft-no-basics");
         cubePiles.getStyleClass().add("caption");
@@ -355,7 +365,9 @@ public class DraftSetupScreen extends BorderPane {
             cubeNoBasics.setSelected(Boolean.getBoolean("neo.draft.cubeNoBasics"));
             if (Boolean.getBoolean("neo.draft.cubeCommander")) {
                 cubeCommander.setSelected(true);
-                cubeHouse.setSelected(Boolean.getBoolean("neo.draft.cubeHouseRules"));
+                houseLegends.setSelected(Boolean.getBoolean("neo.draft.houseLegends"));
+                houseMono.setSelected(Boolean.getBoolean("neo.draft.houseMono"));
+                housePartners.setSelected(Boolean.getBoolean("neo.draft.housePartners"));
             }
             // =cube: "Un cubo", con la barra de CubeCobra.
             switchMode(Mode.CUBE, modeButtons, modeButtons[4]);
@@ -441,8 +453,9 @@ public class DraftSetupScreen extends BorderPane {
     }
 
     private CubeOptions cubeOptions() {
-        return new CubeOptions(cubeCommander.isSelected(), players, cubeNoBasics.isSelected(), cubePiles.isSelected(),
-                cubeHouse.isSelected());
+        return new CubeOptions(cubeCommander.isSelected(), players, cubeNoBasics.isSelected(), cubePiles.isSelected())
+                .withHouse(houseLegends.isVisible() && houseLegends.isSelected(), houseMono.isSelected(),
+                        housePartners.isSelected());
     }
 
     /**
@@ -483,8 +496,12 @@ public class DraftSetupScreen extends BorderPane {
         cubeNote.setText(note);
         cubeNote.setVisible(!note.isEmpty());
         cubeNote.setManaged(!note.isEmpty());
-        cubeHouse.setVisible(cubeCommander.isSelected());
-        cubeHouse.setManaged(cubeCommander.isSelected());
+        houseBox.setVisible(cubeCommander.isSelected());
+        houseBox.setManaged(cubeCommander.isSelected());
+        // Sin cartas con la etiqueta Commander, esa regla no haria nada.
+        final boolean tagged = cubeCommander.isSelected() && !CubePiles.taggedCommanders(chosenCube).isEmpty();
+        houseLegends.setVisible(tagged);
+        houseLegends.setManaged(tagged);
         cubePiles.setVisible(piles != null);
         cubePiles.setManaged(piles != null);
         final boolean on = piles != null && cubePiles.isSelected();

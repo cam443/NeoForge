@@ -348,6 +348,29 @@ public final class CubePiles {
         }
     }
 
+    /**
+     * Las cartas del cubo con la etiqueta {@link #COMMANDER}, sean las que sean y
+     * se reparta o no por montones: las de la seccion {@code [Commander]} de su
+     * fichero. Vacio si se importo sin etiquetas.
+     */
+    public static List<PaperCard> taggedCommanders(final CustomLimited cube) {
+        final List<PaperCard> out = new ArrayList<>();
+        final File file = cube == null || cube.getCardPool() == null ? null : fileFor(CubeCobra.fileOf(cube));
+        if (file == null || !file.isFile()) {
+            return out;
+        }
+        final java.util.Set<String> names = new java.util.HashSet<>();
+        for (final String name : readNames(FileSection.parseSections(FileUtil.readFile(file)).get(COMMANDER))) {
+            names.add(key(name));
+        }
+        for (final Map.Entry<PaperCard, Integer> e : cube.getCardPool()) {
+            if (names.contains(key(e.getKey().getName()))) {
+                out.add(e.getKey());
+            }
+        }
+        return out;
+    }
+
     /** Null si algun numero no tiene sentido: lo puede haber escrito una persona. */
     private static Recipe readRecipe(final Map<String, List<String>> sections) {
         final List<String> lines = sections.get(RECIPE);

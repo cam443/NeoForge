@@ -40,24 +40,36 @@ public final class CubeOptions {
     public final boolean noBasics;
     /** Sobres por montones ({@link CubePiles}); en un cubo que no se deja, los de siempre. */
     public final boolean piles;
-    /** Comandantes con reglas de la casa ({@link HouseCommanders}). Solo con {@link #commander}. */
-    public final boolean houseRules;
+    // Reglas de la casa ({@link HouseCommanders}): cada una por su lado, y solo con {@link #commander}.
+    /** Las cartas con la etiqueta Commander del cubo son legendarias. */
+    public final boolean taggedLegends;
+    /** Las legendarias de un color tienen companero. */
+    public final boolean monoPartner;
+    /** Todas las formas de companero son la misma, y vale con un Background. */
+    public final boolean onePartner;
 
     public CubeOptions(final boolean commander, final int players, final boolean noBasics) {
         this(commander, players, noBasics, false);
     }
 
     public CubeOptions(final boolean commander, final int players, final boolean noBasics, final boolean piles) {
-        this(commander, players, noBasics, piles, false);
+        this(commander, players, noBasics, piles, false, false, false);
     }
 
-    public CubeOptions(final boolean commander, final int players, final boolean noBasics, final boolean piles,
-                       final boolean houseRules) {
+    private CubeOptions(final boolean commander, final int players, final boolean noBasics, final boolean piles,
+                        final boolean taggedLegends, final boolean monoPartner, final boolean onePartner) {
         this.commander = commander;
         this.players = players <= 0 ? 0 : Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, players));
         this.noBasics = noBasics && !commander;
         this.piles = piles;
-        this.houseRules = houseRules && commander;
+        this.taggedLegends = taggedLegends && commander;
+        this.monoPartner = monoPartner && commander;
+        this.onePartner = onePartner && commander;
+    }
+
+    /** Las mismas opciones con esas reglas de la casa. Sin {@link #commander} no hacen nada. */
+    public CubeOptions withHouse(final boolean legends, final boolean mono, final boolean one) {
+        return new CubeOptions(commander, players, noBasics, piles, legends, mono, one);
     }
 
     /** Las cartas que abre cada jugador: sobres por cartas de cada sobre. */
@@ -123,10 +135,11 @@ public final class CubeOptions {
     //  Para guardarlo con una temporada (DraftSeason.specOfCube)
     // ------------------------------------------------------------------
 
-    /** "1", "0", "0p4", "0p2d", "1p4s", "1sh"...: el primer caracter es el de siempre. */
+    /** "1", "0", "0p4", "0p2d", "1p4s", "1slmb"...: el primer caracter es el de siempre. */
     String flags() {
         return (commander ? "1" : "0") + (players == 0 ? "" : "p" + players) + (noBasics ? "d" : "")
-                + (piles ? "s" : "") + (houseRules ? "h" : "");
+                + (piles ? "s" : "") + (taggedLegends ? "l" : "")
+                + (monoPartner ? "m" : "") + (onePartner ? "b" : "");
     }
 
     static CubeOptions fromFlags(final String flags) {
@@ -139,6 +152,7 @@ public final class CubeOptions {
             players = flags.charAt(p + 1) - '0';
         }
         return new CubeOptions(flags.charAt(0) == '1', players, flags.indexOf('d') >= 0,
-                flags.indexOf('s') >= 0, flags.indexOf('h') >= 0);
+                flags.indexOf('s') >= 0, flags.indexOf('l') >= 0,
+                flags.indexOf('m') >= 0, flags.indexOf('b') >= 0);
     }
 }

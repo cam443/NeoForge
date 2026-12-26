@@ -1,11 +1,9 @@
 package forge.neo.draft;
 
-import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.AbstractMap;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,18 +18,18 @@ import forge.card.ICardFace;
 import forge.deck.CardPool;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
+import forge.gamemodes.limited.CustomLimited;
 import forge.item.PaperCard;
-import forge.util.FileUtil;
 
 /**
- * <b>Reglas de la casa de un cubo de Commander</b> ({@link CubeOptions#houseRules}):
+ * <b>Reglas de la casa de un cubo de Commander</b>. Son tres, cada una con su casilla:
  * <ul>
- *   <li>Unas criaturas que no son legendarias <b>lo son</b>, en cualquier zona: las
- *       de {@code neo/cubes/legendary.txt}, que de fabrica son los cinco Nephilim.</li>
- *   <li>Toda legendaria de <b>un color</b> tiene companero.</li>
- *   <li>Todas las formas de companero son la misma (Partner, "Partner with",
- *       "Friends forever", "Choose a Background"...): dos cualesquiera se juntan, y
- *       una cualquiera lleva un Background. Dos Backgrounds no.</li>
+ *   <li>{@link CubeOptions#taggedLegends}: las cartas con la etiqueta {@code Commander}
+ *       del cubo ({@link CubePiles#taggedCommanders}) son legendarias, en cualquier zona.</li>
+ *   <li>{@link CubeOptions#monoPartner}: toda legendaria de <b>un color</b> tiene companero.</li>
+ *   <li>{@link CubeOptions#onePartner}: todas las formas de companero son la misma
+ *       (Partner, "Partner with", "Friends forever", "Choose a Background"...): dos
+ *       cualesquiera se juntan, y una cualquiera lleva un Background. Dos Backgrounds no.</li>
  * </ul>
  *
  * <p><b>Como, sin tocar el motor.</b> El motor lo decide todo mirando las reglas de
@@ -45,55 +43,54 @@ import forge.util.FileUtil;
  */
 public final class HouseCommanders {
 
-    /** La marca del mazo. Sin comas: es el separador de {@code Tags=}. */
-    public static final String TAG = "neo-house-commanders";
+    // Las marcas del mazo, una por regla. Sin comas: es el separador de {@code Tags=}.
+    static final String LEGENDS = "neo-house-legends";
+    static final String MONO = "neo-house-mono-partner";
+    static final String PARTNERS = "neo-house-one-partner";
 
-    /** Otra marca por cada criatura suya que se juega como legendaria: la lista puede cambiar luego. */
+    /** Otra marca por cada carta suya que se juega como legendaria. */
     private static final String LEGEND_TAG = "neo-house-legend:";
 
-    /** La lista de fabrica. */
-    private static final List<String> NEPHILIM = Arrays.asList("Dune-Brood Nephilim", "Glint-Eye Nephilim",
-            "Ink-Treader Nephilim", "Witch-Maw Nephilim", "Yore-Tiller Nephilim");
-
-    private final Set<String> legends = new HashSet<>();
+    private final boolean mono;
+    private final boolean one;
+    /** Las que son legendarias sin serlo, o {@code null} sin esa regla. */
+    private final Set<String> legends;
     /** Impresa → con las reglas de la casa. La misma, si no le cambia nada. */
     private final Map<PaperCard, PaperCard> dressed = new HashMap<>();
     private final Map<PaperCard, PaperCard> printed = new HashMap<>();
 
-    private HouseCommanders() {
+    private HouseCommanders(final boolean legends, final boolean mono, final boolean one) {
+        this.legends = legends ? new HashSet<String>() : null;
+        this.mono = mono;
+        this.one = one;
     }
 
-    /** Las de un draft nuevo, con la lista de criaturas del jugador. */
-    static HouseCommanders forDraft() {
-        final HouseCommanders out = new HouseCommanders();
-        final File file = listFile();
-        if (!file.exists()) {
-            final List<String> lines = new ArrayList<>();
-            lines.add("# Creatures that are legendary in cubes drafted with house rules. One card name per line.");
-            lines.addAll(NEPHILIM);
-            FileUtil.writeFile(file, lines);
+    /** Las de un draft nuevo de ese cubo, o {@code null} si no se pide ninguna. */
+    static HouseCommanders forDraft(final CustomLimited cube, final CubeOptions options) {
+        if (!options.taggedLegends && !options.monoPartner && !options.onePartner) {
+            return null;
         }
-        for (final String line : file.exists() ? FileUtil.readFile(file) : NEPHILIM) {
-            final String name = line.trim();
-            if (!name.isEmpty() && !name.startsWith("#")) {
-                out.legends.add(name);
+        final HouseCommanders out = new HouseCommanders(options.taggedLegends, options.monoPartner, options.onePartner);
+        if (out.legends != null) {
+            for (final PaperCard c : CubePiles.taggedCommanders(cube)) {
+                out.legends.add(c.getName());
             }
         }
         return out;
     }
 
-    static File listFile() {
-        return new File(CubeCobra.folder(), "legendary.txt");
-    }
-
     /** Las de ese mazo, o {@code null} si se juega con las reglas de siempre. */
     public static HouseCommanders of(final Deck deck) {
-        if (deck == null || !deck.getTags().contains(TAG)) {
+        if (deck == null) {
             return null;
         }
-        final HouseCommanders out = new HouseCommanders();
-        for (final String tag : deck.getTags()) {
-            if (tag.startsWith(LEGEND_TAG)) {
+        final Set<String> tags = deck.getTags();
+        if (!tags.contains(LEGENDS) && !tags.contains(MONO) && !tags.contains(PARTNERS)) {
+            return null;
+        }
+        final HouseCommanders out = new HouseCommanders(tags.contains(LEGENDS), tags.contains(MONO), tags.contains(PARTNERS));
+        for (final String tag : tags) {
+            if (out.legends != null && tag.startsWith(LEGEND_TAG)) {
                 out.legends.add(tag.substring(LEGEND_TAG.length()).replace("%2C", ","));
             }
         }
@@ -133,15 +130,22 @@ public final class HouseCommanders {
         if (rules.getSplitType() == CardSplitType.Specialize || rules.getSplitType() == CardSplitType.Meld) {
             return card;
         }
-        final boolean legend = !rules.getType().isLegendary() && rules.getType().isCreature()
-                && legends.contains(rules.getName());
-        final boolean pairs = !rules.canBeBackground() && (legend || rules.canBeCommander())
-                && (rules.canBePartnerCommander() || rules.getColorIdentity().countColors() == 1);
-        if (!legend && !pairs) {
+        final boolean legend = legends != null && !rules.getType().isLegendary() && legends.contains(card.getName());
+        final boolean commands = !rules.canBeBackground()
+                && (legend && rules.getType().isCreature() || rules.canBeCommander());
+        final boolean partner = mono && commands && rules.getColorIdentity().countColors() == 1;
+        final List<String> extra = new ArrayList<>();
+        if (one && commands && (partner || rules.canBePartnerCommander())) {
+            extra.add("Partner");
+            extra.add("Choose a Background");
+        } else if (partner) {
+            extra.add("Partner");
+        }
+        if (!legend && extra.isEmpty()) {
             return card;
         }
         final CardRules house = new CardRules(
-                new ICardFace[] {face(rules.getMainPart(), legend, pairs), rules.getOtherPart()},
+                new ICardFace[] {face(rules.getMainPart(), legend, extra), rules.getOtherPart()},
                 rules.getSplitType(), rules.getAiHints());
         if (rules.isCustom()) {
             house.setCustom();
@@ -151,7 +155,7 @@ public final class HouseCommanders {
     }
 
     /** La misma cara, cambiando solo lo que contesta a su tipo y a sus palabras clave. */
-    private static ICardFace face(final ICardFace base, final boolean legend, final boolean pairs) {
+    private static ICardFace face(final ICardFace base, final boolean legend, final List<String> extra) {
         final CardType type = new CardType(base.getType());
         if (legend) {
             type.add("Legendary");
@@ -162,11 +166,9 @@ public final class HouseCommanders {
                 keywords.add(k);
             }
         }
-        if (pairs) {
-            for (final String k : new String[] {"Partner", "Choose a Background"}) {
-                if (!keywords.contains(k)) {
-                    keywords.add(k);
-                }
+        for (final String k : extra) {
+            if (!keywords.contains(k)) {
+                keywords.add(k);
             }
         }
         return (ICardFace) Proxy.newProxyInstance(ICardFace.class.getClassLoader(), new Class<?>[] {ICardFace.class},
@@ -180,7 +182,7 @@ public final class HouseCommanders {
                     try {
                         final Object out = method.invoke(base, args);
                         return "getFunctionalVariant".equals(method.getName()) && out != null
-                                ? face((ICardFace) out, legend, pairs) : out;
+                                ? face((ICardFace) out, legend, extra) : out;
                     } catch (final InvocationTargetException e) {
                         throw e.getCause();
                     }
@@ -225,14 +227,23 @@ public final class HouseCommanders {
         }
     }
 
-    /** Un mazo recien drafteado: las cartas impresas y la marca, con sus criaturas de la lista. */
+    /** Un mazo recien drafteado: las cartas impresas y las marcas de lo que se ha pedido. */
     void mark(final Deck deck) {
         undress(deck);
-        deck.getTags().add(TAG);
+        if (mono) {
+            deck.getTags().add(MONO);
+        }
+        if (one) {
+            deck.getTags().add(PARTNERS);
+        }
+        if (legends == null) {
+            return;
+        }
+        deck.getTags().add(LEGENDS);
         for (final Map.Entry<PaperCard, Integer> e : deck.getAllCardsInASinglePool(true, true)) {
-            final String name = e.getKey().getName();
-            if (legends.contains(name)) {
-                deck.getTags().add(LEGEND_TAG + name.replace(",", "%2C"));
+            final PaperCard card = e.getKey();
+            if (legends.contains(card.getName()) && !card.getRules().getType().isLegendary()) {
+                deck.getTags().add(LEGEND_TAG + card.getName().replace(",", "%2C"));
             }
         }
     }

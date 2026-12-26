@@ -132,14 +132,15 @@ It is off unless you turn it on, except for cubes that carry a recipe in their C
 
 ### House rules for Commander cubes
 
-Off by default. Tick **House rules** under *Commander cube* (Draft → *A cube*) and, in that draft:
+With *Commander cube* ticked (Draft → *A cube*) there are three more boxes, all off by default.
+Use any of them on their own or together:
 
-- Mono-colored legends have partner.
-- Every kind of partner counts as the same one (Partner, Partner with, Friends forever, Choose a
-  Background…): any two can pair, or one can take a Background. Two Backgrounds can't.
-- The five Nephilim are legendary in every zone. To change which creatures are, edit
-  `neo/cubes/legendary.txt` inside your data folder (created the first time you use the option),
-  one card name per line.
+- **Cards tagged Commander are legendary.** Any card tagged `Commander` in the import is legendary
+  in every zone, so its creatures can be your commander. The list is the `[Commander]` section of
+  `neo/cubes/<cube>.piles`, inside your data folder. The box shows up only if the cube has tagged cards.
+- **Mono-colored legends have partner.**
+- **Every kind of partner counts as the same one** (Partner, Partner with, Friends forever, Choose
+  a Background…). Any two can pair, or one can take a Background. Two Backgrounds can't.
 
 The opponents draft and build with the same rules. Your other decks and formats don't change.
 
