@@ -8,6 +8,7 @@ import forge.card.CardEdition;
 import forge.neo.NeoText;
 import forge.model.CardBlock;
 import forge.neo.draft.CubeOptions;
+import forge.neo.draft.CubePiles;
 import forge.neo.draft.NeoSealed;
 import forge.neo.draft.PackMix;
 import javafx.geometry.Insets;
@@ -65,7 +66,7 @@ public class DraftSetupScreen extends BorderPane {
          */
         void startCube(String cubeName);
 
-        /** Un cubo con sus opciones: jugadores, Commander, sin basicas ({@link CubeOptions}). */
+        /** Un cubo con sus opciones: jugadores, Commander, sin basicas, por montones ({@link CubeOptions}). */
         default void startCube(final String cubeName, final CubeOptions options) {
             startCube(cubeName);
         }
@@ -113,7 +114,14 @@ public class DraftSetupScreen extends BorderPane {
     /** Los jugadores de la mesa (Discord, 29-11-2026: "twobert or similar cubes"). */
     private final HBox cubePlayers = new HBox(6);
     private final Label cubeNote = new Label();
-    private final VBox cubeBox = new VBox(6, cubePlayers, cubeCommander, cubeNoBasics, cubeNote);
+    /** Sobres por montones en vez de barajar todo junto ({@link CubePiles}). */
+    private final javafx.scene.control.CheckBox cubePiles =
+            new javafx.scene.control.CheckBox(NeoText.get("draftNew.piles"));
+    private final Label pilesNote = new Label();
+    private final VBox cubeBox = new VBox(6, cubePlayers, cubeCommander, cubeNoBasics, cubePiles, pilesNote, cubeNote);
+    /** El cubo para el que estan puestas las casillas, y si "Commander" la puso su receta. */
+    private String preparedCube;
+    private boolean commanderByRecipe;
     /** Lo elegido, o 0 para los que diga el cubo. */
     private int players = Integer.getInteger("neo.draft.cubePlayers", 0);
     private final Label neighbors = new Label();
@@ -218,6 +226,12 @@ public class DraftSetupScreen extends BorderPane {
         cubeCommander.getStyleClass().add("caption");
         cubeNoBasics.getStyleClass().add("caption");
         cubeNoBasics.setId("draft-no-basics");
+        cubePiles.getStyleClass().add("caption");
+        cubePiles.setId("draft-piles");
+        cubePiles.setOnAction(e -> refreshCubeOptions());
+        pilesNote.getStyleClass().add("caption");
+        pilesNote.setId("draft-piles-note");
+        pilesNote.setWrapText(true);
         cubeNote.getStyleClass().add("caption");
         cubeNote.setWrapText(true);
         cubePlayers.setAlignment(Pos.CENTER_LEFT);
@@ -417,7 +431,7 @@ public class DraftSetupScreen extends BorderPane {
     }
 
     private CubeOptions cubeOptions() {
-        return new CubeOptions(cubeCommander.isSelected(), players, cubeNoBasics.isSelected());
+        return new CubeOptions(cubeCommander.isSelected(), players, cubeNoBasics.isSelected(), cubePiles.isSelected());
     }
 
     /**
@@ -426,12 +440,16 @@ public class DraftSetupScreen extends BorderPane {
      */
     private void refreshCubeOptions() {
         final boolean cube = mode == Mode.CUBE && chosenCube != null;
+        final CubePiles piles = cube ? CubePiles.of(chosenCube) : null;
+        if (cube) {
+            prepare(piles);
+        }
         final int now = cube ? cubeOptions().playersFor(chosenCube) : CubeOptions.MAX_PLAYERS;
         neighbors.setText(forge.neo.draft.DraftSeats.neighborsLine(now - 1));
         if (!cube) {
             return;
         }
-        final int max = CubeOptions.maxPlayers(chosenCube);
+        final int max = cubeOptions().maxPlayersFor(chosenCube);
         final Label label = new Label(NeoText.get("draftNew.players"));
         label.getStyleClass().add("caption");
         cubePlayers.getChildren().setAll(label);
@@ -454,6 +472,50 @@ public class DraftSetupScreen extends BorderPane {
         cubeNote.setText(note);
         cubeNote.setVisible(!note.isEmpty());
         cubeNote.setManaged(!note.isEmpty());
+        cubePiles.setVisible(piles != null);
+        cubePiles.setManaged(piles != null);
+        final boolean on = piles != null && cubePiles.isSelected();
+        pilesNote.setText(on ? recipeLine(piles) : "");
+        pilesNote.setVisible(on);
+        pilesNote.setManaged(on);
+    }
+
+    /**
+     * Al cambiar de cubo: uno que trae su receta en las etiquetas viene con las
+     * casillas puestas, y los demas como siempre. Luego manda el jugador.
+     */
+    private void prepare(final CubePiles piles) {
+        if (chosenCube.getName().equals(preparedCube)) {
+            return;
+        }
+        preparedCube = chosenCube.getName();
+        final boolean tagged = piles != null && piles.tagged;
+        cubePiles.setSelected(tagged);
+        final boolean commander = tagged && piles.hasCommanders();
+        if (commander && !cubeCommander.isSelected()) {
+            cubeCommander.setSelected(true);
+            cubeNoBasics.setSelected(false);
+            commanderByRecipe = true;
+        } else if (!commander && commanderByRecipe) {
+            cubeCommander.setSelected(false);
+            commanderByRecipe = false;
+        }
+    }
+
+    /** "3 sobres de 20: 2 Commander, 1 Rare Slot, 2 de cada color y 7 mezcladas." */
+    private static String recipeLine(final CubePiles piles) {
+        final List<String> parts = new ArrayList<>();
+        for (final java.util.Map.Entry<String, Integer> e : piles.slots().entrySet()) {
+            parts.add(e.getValue() + " " + e.getKey());
+        }
+        if (piles.perColor > 0) {
+            parts.add(NeoText.get("draftNew.piles.color", piles.perColor));
+        }
+        if (piles.mixedPerPack() > 0) {
+            parts.add(NeoText.get("draftNew.piles.mixed", piles.mixedPerPack()));
+        }
+        return NeoText.get("draftNew.piles.recipe", piles.packs, piles.packSize, String.join(" + ", parts))
+                + (piles.picks == 2 ? " " + NeoText.get("draftNew.piles.two") : "");
     }
 
     /** La barra de la mezcla: solo en "Mezclar", y se repinta en cada cambio. */
@@ -583,6 +645,8 @@ public class DraftSetupScreen extends BorderPane {
                 chosenCube = c;
             }
         }
+        // Puede ser el de antes puesto al dia, con otras etiquetas.
+        preparedCube = null;
         paint();
         refreshChosen();
     }

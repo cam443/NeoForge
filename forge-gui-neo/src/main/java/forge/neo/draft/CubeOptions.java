@@ -19,6 +19,9 @@ import forge.item.PaperCard;
  * importado de 180 cartas se abria para ocho y no arrancaba nunca: por eso el
  * numero de fabrica tambien se recorta a lo que da el cubo.
  *
+ * <p>Con {@link #piles}, los sobres no salen de barajar el cubo entero sino de
+ * repartir sus montones ({@link CubePiles}).
+ *
  * <p>Java sencillo, sin {@code record}: lo carga Android.
  */
 public final class CubeOptions {
@@ -35,11 +38,18 @@ public final class CubeOptions {
     public final int players;
     /** Sin basicas gratis (ver {@link NoBasicsDeck}). No se junta con {@link #commander}. */
     public final boolean noBasics;
+    /** Sobres por montones ({@link CubePiles}); en un cubo que no se deja, los de siempre. */
+    public final boolean piles;
 
     public CubeOptions(final boolean commander, final int players, final boolean noBasics) {
+        this(commander, players, noBasics, false);
+    }
+
+    public CubeOptions(final boolean commander, final int players, final boolean noBasics, final boolean piles) {
         this.commander = commander;
         this.players = players <= 0 ? 0 : Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, players));
         this.noBasics = noBasics && !commander;
+        this.piles = piles;
     }
 
     /** Las cartas que abre cada jugador: sobres por cartas de cada sobre. */
@@ -68,9 +78,15 @@ public final class CubeOptions {
                 own <= 0 ? MAX_PLAYERS : Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, own)));
     }
 
+    /** Cuantos jugadores da de si ESE cubo con estas opciones: por montones, lo dice el que antes se acaba. */
+    public int maxPlayersFor(final CustomLimited cube) {
+        final CubePiles own = piles ? CubePiles.of(cube) : null;
+        return own == null ? maxPlayers(cube) : own.maxPlayers();
+    }
+
     /** Los jugadores con los que se abre ESE cubo. */
     public int playersFor(final CustomLimited cube) {
-        return players == 0 ? defaultPlayers(cube) : Math.min(players, maxPlayers(cube));
+        return Math.min(players == 0 ? defaultPlayers(cube) : players, maxPlayersFor(cube));
     }
 
     /**
@@ -99,9 +115,10 @@ public final class CubeOptions {
     //  Para guardarlo con una temporada (DraftSeason.specOfCube)
     // ------------------------------------------------------------------
 
-    /** "1", "0", "0p4", "0p2d"...: el primer caracter es el de siempre. */
+    /** "1", "0", "0p4", "0p2d", "1p4s"...: el primer caracter es el de siempre. */
     String flags() {
-        return (commander ? "1" : "0") + (players == 0 ? "" : "p" + players) + (noBasics ? "d" : "");
+        return (commander ? "1" : "0") + (players == 0 ? "" : "p" + players) + (noBasics ? "d" : "")
+                + (piles ? "s" : "");
     }
 
     static CubeOptions fromFlags(final String flags) {
@@ -113,6 +130,7 @@ public final class CubeOptions {
         if (p >= 0 && p + 1 < flags.length() && Character.isDigit(flags.charAt(p + 1))) {
             players = flags.charAt(p + 1) - '0';
         }
-        return new CubeOptions(flags.charAt(0) == '1', players, flags.indexOf('d') >= 0);
+        return new CubeOptions(flags.charAt(0) == '1', players, flags.indexOf('d') >= 0,
+                flags.indexOf('s') >= 0);
     }
 }

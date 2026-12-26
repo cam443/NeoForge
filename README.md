@@ -113,6 +113,23 @@ enter the battlefield, that card is cast for free, and everything attacks. The H
 life total: each point of damage you deal mills one of its cards, and you win when it has no
 library and no creatures left. For the original rules pick Hard, Short and 20 life.
 
+### Cubes with balanced packs
+
+Drafting a cube normally shuffles all of it together. **Balanced packs** (Draft → *A cube*) deals
+it the way you would at a table: split the cube into piles, shuffle each one and build every pack
+from all of them. No pack misses a color, and which cards you see is still random.
+
+It is off unless you turn it on, except for cubes that carry a recipe in their CubeCobra tags:
+
+- Tag cards **`Commander`** or **`Rare Slot`** in CubeCobra, then import the cube by its link, or
+  export it as CSV and use *From a file…*. A cube with commanders gets 3 packs of 20, two picks
+  at a time: 2 `Commander`, 1 `Rare Slot`, 2 of each color and 7 mixed.
+- Colors go by color identity. Gold, colorless and other lands form the mixed pile, together with
+  the cards of each color that the packs don't need.
+- The numbers live in `neo/cubes/<cube>.piles`, inside your data folder. It is a text file you can
+  edit (`Packs`, `PackSize`, `PicksAtATime`, `PerColor` and the slots), and importing the cube
+  again keeps your numbers. For packs of 10: `Packs=6`, `PackSize=10`, `PerColor=1`, `Commander=1`.
+
 ### Keyboard shortcuts
 
 Settings → *Keyboard* → *View and change* (or **H** during a game) opens the list of

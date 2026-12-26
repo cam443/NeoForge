@@ -1,9 +1,7 @@
 package forge.neo.draft;
 
-import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.CommanderLimitedPlayerAI;
 import forge.gamemodes.limited.LimitedPlayer;
-import forge.gamemodes.limited.LimitedPoolType;
 
 /**
  * <b>Un cubo drafteado como Commander Draft</b> (Discord, 17-11-2026: <i>"is
@@ -34,10 +32,9 @@ import forge.gamemodes.limited.LimitedPoolType;
  * Commander Legends no hay doble pick ni comandante gratis de la expansion:
  * un cubo no los trae.
  */
-final class CommanderCubeDraft extends BoosterDraft {
+final class CommanderCubeDraft extends PileDraft {
 
     private CommanderCubeDraft() {
-        super(LimitedPoolType.Custom);
         isCommanderDraft = true;
     }
 
@@ -56,14 +53,11 @@ final class CommanderCubeDraft extends BoosterDraft {
      * cubo por el elegidor del motor, como aquel: quien llama lo contesta
      * ({@code NeoDraft.startCube}).
      *
+     * @param piles los sobres por montones, o null para los de siempre
      * @return null si el motor no ha podido montar el producto
      */
-    static CommanderCubeDraft create() {
+    static CommanderCubeDraft create(final CubePiles piles) {
         final CommanderCubeDraft d = new CommanderCubeDraft();
-        if (!d.generateProduct()) {
-            return null;
-        }
-        d.initializeBoosters();
-        return d;
+        return d.open(piles) ? d : null;
     }
 }

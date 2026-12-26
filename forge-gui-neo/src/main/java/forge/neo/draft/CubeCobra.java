@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -39,6 +40,11 @@ import forge.localinstance.properties.ForgeConstants;
  * fabrica y lo espeja {@code replicar.bat}. Desde ahi sale en la lista de
  * cubos como los de Forge ({@link NeoDraft#cubes}) y ya no hace falta red.
  *
+ * <p>El {@code .dck} no trae las <b>etiquetas</b> de las cartas; el CSV de
+ * CubeCobra si, y de ellas salen los montones de los sobres ({@link CubePiles}).
+ * Se pide detras, y si no llega el cubo se importa igual. El CSV tambien se
+ * puede importar de un fichero ({@link #importFile}).
+ *
  * <p>Pura y en el jar: la usa tambien NeoForge Android. Nada de API de Java
  * que Android no tenga en la 26.
  */
@@ -48,6 +54,7 @@ public final class CubeCobra {
     }
 
     private static final String DOWNLOAD = "https://cubecobra.com/cube/download/forge/";
+    private static final String DOWNLOAD_CSV = "https://cubecobra.com/cube/download/csv/";
     private static final int MAX_BYTES = 8 * 1024 * 1024;
 
     /** Nombre mostrado → fichero, de los importados. Lo rellena {@link #imported}. */
@@ -100,7 +107,7 @@ public final class CubeCobra {
     }
 
     /** Por que no se ha podido: cada uno lleva su texto en la pantalla. */
-    public enum Reason { BAD_ID, NOT_FOUND, NETWORK, EMPTY }
+    public enum Reason { BAD_ID, NOT_FOUND, NETWORK, EMPTY, BAD_FILE }
 
     /**
      * Descarga el cubo y lo guarda. <b>Hace red</b>: nunca desde el hilo de
@@ -112,9 +119,20 @@ public final class CubeCobra {
         if (id == null) {
             throw new ImportException(Reason.BAD_ID, input);
         }
-        final byte[] body;
+        final byte[] body = fetch(DOWNLOAD + id, id);
+        Map<String, List<String>> tags = null;
         try {
-            final HttpURLConnection c = (HttpURLConnection) new URL(DOWNLOAD + id).openConnection();
+            final List<CubeCsv.Row> rows = CubeCsv.parse(new String(fetch(DOWNLOAD_CSV + id, id), StandardCharsets.UTF_8));
+            tags = rows == null ? null : CubeCsv.byTag(rows);
+        } catch (final ImportException e) {
+            System.err.println("[neo] CubeCobra: el cubo si, sus etiquetas no: " + e.getMessage());
+        }
+        return save(id, body, tags);
+    }
+
+    private static byte[] fetch(final String address, final String id) throws ImportException {
+        try {
+            final HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
             c.setConnectTimeout(10_000);
             c.setReadTimeout(20_000);
             c.setRequestProperty("User-Agent", "NeoForge");
@@ -126,7 +144,7 @@ public final class CubeCobra {
                 throw new ImportException(Reason.NETWORK, "HTTP " + code);
             }
             try (InputStream in = c.getInputStream()) {
-                body = readCapped(in);
+                return readCapped(in);
             } finally {
                 c.disconnect();
             }
@@ -135,7 +153,63 @@ public final class CubeCobra {
         } catch (final IOException | RuntimeException e) {
             throw new ImportException(Reason.NETWORK, String.valueOf(e.getMessage()));
         }
-        return save(id, body);
+    }
+
+    /** Lo importado: el nombre en la lista y, de un CSV, las cartas que Forge no tiene. */
+    public static final class Imported {
+        public final String name;
+        public final List<String> missing;
+
+        public Imported(final String name, final List<String> missing) {
+            this.name = name;
+            this.missing = missing;
+        }
+    }
+
+    /**
+     * Un cubo de un fichero: el CSV que exporta CubeCobra, con sus etiquetas, o
+     * un {@code .dck} de Forge. Las cartas del CSV que Forge no tiene se quedan
+     * fuera y se dicen: en un sobre serian una carta en blanco.
+     */
+    public static Imported importFile(final File file) throws ImportException {
+        final String full = file.getName();
+        final int dot = full.lastIndexOf('.');
+        final String title = (dot <= 0 ? full : full.substring(0, dot)).trim();
+        final byte[] body;
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            body = readCapped(in);
+        } catch (final IOException e) {
+            throw new ImportException(Reason.BAD_FILE, String.valueOf(e.getMessage()));
+        }
+        // El id es el nombre del fichero: importarlo otra vez lo pone al dia.
+        final String safe = title.replaceAll("[^a-zA-Z0-9]+", "-");
+        final String id = "file-" + (safe.matches("-*") ? Integer.toHexString(title.hashCode()) : safe);
+        final List<CubeCsv.Row> rows = CubeCsv.parse(new String(body, StandardCharsets.UTF_8));
+        try {
+            if (rows == null) {
+                return new Imported(save(id, body), new ArrayList<String>());
+            }
+            final List<String> missing = new ArrayList<>();
+            final List<CubeCsv.Row> known = new ArrayList<>();
+            final StringBuilder dck = new StringBuilder("[metadata]\nName=").append(title).append("\n[Main]\n");
+            for (final CubeCsv.Row row : rows) {
+                final String name = CubeCsv.forgeName(row);
+                if (name != null) {
+                    known.add(row);
+                    dck.append("1 ").append(name);
+                    if (!row.set.isEmpty()) {
+                        dck.append('|').append(row.set.toUpperCase(Locale.ROOT));
+                    }
+                    dck.append('\n');
+                } else {
+                    missing.add(row.name);
+                }
+            }
+            return new Imported(save(id, dck.toString().getBytes(StandardCharsets.UTF_8), CubeCsv.byTag(known)), missing);
+        } catch (final ImportException e) {
+            // save dice NOT_FOUND cuando no hay cartas: aqui es que el fichero no es un cubo.
+            throw e.reason == Reason.NOT_FOUND ? new ImportException(Reason.BAD_FILE, full) : e;
+        }
     }
 
     /**
@@ -143,6 +217,11 @@ public final class CubeCobra {
      * lee. Separado de la descarga para poder probarlo sin red.
      */
     public static String save(final String id, final byte[] dck) throws ImportException {
+        return save(id, dck, null);
+    }
+
+    /** Igual, con las cartas de cada etiqueta ({@link CubePiles}); {@code null} si no se saben. */
+    static String save(final String id, final byte[] dck, final Map<String, List<String>> tags) throws ImportException {
         final File dir = folder();
         dir.mkdirs();
         final File tmp = new File(dir, id + ".dck.part");
@@ -162,6 +241,9 @@ public final class CubeCobra {
         if (!tmp.renameTo(dest)) {
             tmp.delete();
             throw new ImportException(Reason.NETWORK, "rename " + dest);
+        }
+        if (tags != null) {
+            CubePiles.save(CubePiles.fileFor(dest), tags);
         }
         // El nombre con el que sale en la lista, contando con los de Forge.
         for (final CustomLimited c : NeoDraft.cubes()) {
@@ -234,13 +316,16 @@ public final class CubeCobra {
         return cube != null && FILES.containsKey(cube.getName());
     }
 
-    private static synchronized File fileOf(final CustomLimited cube) {
+    static synchronized File fileOf(final CustomLimited cube) {
         return FILES.get(cube.getName());
     }
 
     /** Quita un cubo importado. true si estaba. */
     public static synchronized boolean delete(final CustomLimited cube) {
         final File f = cube == null ? null : FILES.remove(cube.getName());
+        if (f != null) {
+            CubePiles.fileFor(f).delete();
+        }
         return f != null && f.delete();
     }
 

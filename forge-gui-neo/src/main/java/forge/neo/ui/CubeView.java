@@ -1,5 +1,7 @@
 package forge.neo.ui;
 
+import java.io.File;
+import java.util.List;
 import java.util.function.Consumer;
 
 import forge.gamemodes.limited.CustomLimited;
@@ -14,6 +16,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 
 /**
  * Los cubos en las pantallas de draft y de sellado: la casilla de un cubo y
@@ -52,37 +55,41 @@ final class CubeView {
         status.getStyleClass().add("home-subtitle");
         status.setWrapText(true);
 
-        final Runnable run = () -> {
-            final String text = link.getText();
-            if (CubeCobra.parseId(text) == null) {
-                status.setText(NeoText.get("cube.import.badId"));
-                return;
-            }
+        // El CSV de CubeCobra, con las etiquetas, o un .dck: sin red.
+        final Button file = new Button(NeoText.get("cube.import.file"));
+        file.getStyleClass().add("btn-secondary");
+        file.setMinWidth(Region.USE_PREF_SIZE);
+        file.setId("cube-file");
+
+        final Consumer<Source> run = source -> {
             go.setDisable(true);
+            file.setDisable(true);
             link.setDisable(true);
-            status.setText(NeoText.get("cube.import.busy"));
             final Thread t = new Thread(() -> {
-                String name = null;
+                CubeCobra.Imported cube = null;
                 String error = null;
                 try {
-                    name = CubeCobra.download(text);
+                    cube = source.load();
                 } catch (final CubeCobra.ImportException e) {
                     System.err.println("[neo] CubeCobra: " + e.getMessage());
                     error = switch (e.reason) {
                         case BAD_ID -> NeoText.get("cube.import.badId");
                         case NOT_FOUND, EMPTY -> NeoText.get("cube.import.notFound");
                         case NETWORK -> NeoText.get("cube.import.network");
+                        case BAD_FILE -> NeoText.get("cube.import.badFile");
                     };
                 }
-                final String done = name;
+                final CubeCobra.Imported done = cube;
                 final String failed = error;
                 Platform.runLater(() -> {
                     go.setDisable(false);
+                    file.setDisable(false);
                     link.setDisable(false);
                     if (done != null) {
                         link.clear();
-                        status.setText(NeoText.get("cube.import.done", done));
-                        onImported.accept(done);
+                        status.setText(done.missing.isEmpty() ? NeoText.get("cube.import.done", done.name)
+                                : NeoText.get("cube.import.missing", done.name, done.missing.size(), some(done.missing)));
+                        onImported.accept(done.name);
                     } else {
                         status.setText(failed);
                     }
@@ -91,21 +98,52 @@ final class CubeView {
             t.setDaemon(true);
             t.start();
         };
-        go.setOnAction(e -> run.run());
-        link.setOnAction(e -> run.run());
+        final Runnable fromLink = () -> {
+            final String text = link.getText();
+            if (CubeCobra.parseId(text) == null) {
+                status.setText(NeoText.get("cube.import.badId"));
+                return;
+            }
+            status.setText(NeoText.get("cube.import.busy"));
+            run.accept(() -> new CubeCobra.Imported(CubeCobra.download(text), List.of()));
+        };
+        go.setOnAction(e -> fromLink.run());
+        link.setOnAction(e -> fromLink.run());
+        file.setOnAction(e -> {
+            final FileChooser chooser = new FileChooser();
+            chooser.setTitle(NeoText.get("cube.import.file"));
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+                    NeoText.get("cube.import.fileType"), "*.csv", "*.dck"));
+            final File picked = chooser.showOpenDialog(file.getScene() == null ? null : file.getScene().getWindow());
+            if (picked != null) {
+                run.accept(() -> CubeCobra.importFile(picked));
+            }
+        });
 
         // Solo pruebas: -Dneo.cube.import=<id> lo escribe y pulsa Importar (la guía de pruebas).
         final String test = System.getProperty("neo.cube.import");
         if (test != null) {
             Platform.runLater(() -> {
                 link.setText(test);
-                run.run();
+                fromLink.run();
             });
         }
 
-        final HBox row = new HBox(8, link, go);
+        final HBox row = new HBox(8, link, go, file);
         row.setAlignment(Pos.CENTER_LEFT);
         return new VBox(4, row, status);
+    }
+
+    /** De donde sale el cubo que se importa: la red o un fichero. */
+    private interface Source {
+        CubeCobra.Imported load() throws CubeCobra.ImportException;
+    }
+
+    /** Las primeras, que no cabe una lista larga; estan todas en el registro. */
+    private static String some(final List<String> missing) {
+        System.err.println("[neo] cartas del cubo que Forge no tiene: " + missing);
+        return String.join(", ", missing.subList(0, Math.min(8, missing.size())))
+                + (missing.size() > 8 ? "…" : "");
     }
 
     /**

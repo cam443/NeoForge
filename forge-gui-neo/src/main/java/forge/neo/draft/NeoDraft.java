@@ -282,7 +282,7 @@ public final class NeoDraft implements PackSource {
         return startCube(cubeName, new CubeOptions(commander, 0, false));
     }
 
-    /** Igual, con los jugadores de la mesa y sin basicas gratis si se piden ({@link CubeOptions}). */
+    /** Igual, con lo que se pida: jugadores, sin basicas gratis, sobres por montones ({@link CubeOptions}). */
     public static NeoDraft startCube(final String cubeName, final CubeOptions options) {
         forge.gamemodes.limited.CustomLimited match = null;
         for (final forge.gamemodes.limited.CustomLimited c : cubes()) {
@@ -298,6 +298,7 @@ public final class NeoDraft implements PackSource {
         // Siempre, no solo cuando se pide: un cubo pequenyo abierto para ocho
         // se queda sin cartas a mitad de los sobres y el motor revienta.
         chosen.setNumPlayers(options.playersFor(chosen));
+        final CubePiles piles = options.piles ? CubePiles.of(chosen) : null;
         final forge.neo.platform.NeoGuiBase.Chooser previous = forge.neo.platform.NeoGuiBase.getChooser();
         forge.neo.platform.NeoGuiBase.setChooser(new forge.neo.platform.NeoGuiBase.Chooser() {
             @Override
@@ -308,8 +309,9 @@ public final class NeoDraft implements PackSource {
             }
         });
         try {
-            final BoosterDraft d = options.commander ? CommanderCubeDraft.create()
-                    : options.noBasics ? NoBasicsDraft.create()
+            final BoosterDraft d = options.commander ? CommanderCubeDraft.create(piles)
+                    : options.noBasics ? NoBasicsDraft.create(piles)
+                    : piles != null ? pileDraft(piles)
                     : BoosterDraft.createDraft(LimitedPoolType.Custom);
             if (d == null) {
                 return null;
@@ -320,6 +322,11 @@ public final class NeoDraft implements PackSource {
         } finally {
             forge.neo.platform.NeoGuiBase.setChooser(previous);
         }
+    }
+
+    private static BoosterDraft pileDraft(final CubePiles piles) {
+        final PileDraft d = new PileDraft();
+        return d.open(piles) ? d : null;
     }
 
     /**

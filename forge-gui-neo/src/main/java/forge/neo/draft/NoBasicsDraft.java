@@ -11,7 +11,6 @@ import forge.gamemodes.limited.CardRanker;
 import forge.gamemodes.limited.DraftPack;
 import forge.gamemodes.limited.LimitedPlayer;
 import forge.gamemodes.limited.LimitedPlayerAI;
-import forge.gamemodes.limited.LimitedPoolType;
 import forge.item.PaperCard;
 
 /**
@@ -22,10 +21,9 @@ import forge.item.PaperCard;
  * <i>"unpickable"</i> y cuentan con que el constructor les regala las que
  * falten. Se quedaban sin una sola tierra.
  */
-final class NoBasicsDraft extends BoosterDraft {
+final class NoBasicsDraft extends PileDraft {
 
     private NoBasicsDraft() {
-        super(LimitedPoolType.Custom);
     }
 
     /** ⚠️ Lo llama el constructor de arriba: aqui no hay campos nuestros que mirar todavia. */
@@ -35,13 +33,9 @@ final class NoBasicsDraft extends BoosterDraft {
     }
 
     /** Como {@link CommanderCubeDraft#create}: el cubo lo contesta el elegidor de {@code startCube}. */
-    static NoBasicsDraft create() {
+    static NoBasicsDraft create(final CubePiles piles) {
         final NoBasicsDraft d = new NoBasicsDraft();
-        if (!d.generateProduct()) {
-            return null;
-        }
-        d.initializeBoosters();
-        return d;
+        return d.open(piles) ? d : null;
     }
 
     /** El rival: elige cartas como el de Forge, y tierras segun va el draft. */

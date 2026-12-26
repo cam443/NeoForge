@@ -20,7 +20,8 @@ import forge.neo.deck.DeckEditor;
 
 /**
  * {@code cubecheck}: las opciones de un cubo ({@link CubeOptions}) sin ventana
- * (Discord, 29-11-2026): mesas de 2 a 8, y sin basicas gratis.
+ * (Discord, 29-11-2026): mesas de 2 a 8, sin basicas gratis, y sobres por
+ * montones ({@link CubePiles}).
  *
  * <p>Lo importante de lo segundo no es que no reviente sino que <b>los rivales
  * puedan jugar</b>: un mazo de 40 sin tierras de sus colores "funciona" y no
@@ -63,6 +64,7 @@ public final class CubeOptionsCheck {
                 return;
             }
             checkFlags();
+            checkPiles();
             checkPlayers();
             checkNoBasics();
         } finally {
@@ -96,6 +98,9 @@ public final class CubeOptionsCheck {
                         && "1".equals(oldCmd.flags()) && two.players == 2 && two.noBasics && !two.commander
                         && !new CubeOptions(true, 4, true).noBasics,
                 "las opciones se guardan con la temporada y las de antes se leen igual");
+        final CubeOptions piles = CubeOptions.fromFlags(new CubeOptions(true, 4, false, true).flags());
+        check(!old.piles && !oldCmd.piles && !two.piles && "0p2d".equals(two.flags()) && "1p4s".equals(piles.flags())
+                && piles.piles && piles.commander && piles.players == 4, "y los sobres por montones tambien");
         final NeoDraft d = DraftSeason.startDraft(DraftSeason.specOfCube("Legacy prueba", two));
         check(d == null, "una temporada de un cubo que ya no esta no abre nada");
     }
@@ -212,6 +217,255 @@ public final class CubeOptionsCheck {
     }
 
     // ------------------------------------------------------------------
+    //  Por montones
+    // ------------------------------------------------------------------
+
+    /**
+     * Las cartas de un cubo de Commander de 960 hecho para repartirse asi: 96
+     * comandantes, 48 del hueco raro, 112 de cada color (cuatro son tierras) y
+     * 256 doradas, incoloras y otras tierras. 77 tierras fuera del hueco raro.
+     */
+    private static String commanderCubeCsv(final List<PaperCard> commanders, final List<PaperCard> rares) {
+        final List<PaperCard> all = new ArrayList<>();
+        final Set<String> seen = new HashSet<>();
+        for (final PaperCard c : FModel.getMagicDb().getCommonCards().getUniqueCards()) {
+            if (!c.getRules().getType().isBasicLand() && !c.getRules().isUnsupported() && seen.add(CubePiles.key(c.getName()))) {
+                all.add(c);
+            }
+        }
+        java.util.Collections.shuffle(all, new java.util.Random(11));
+        final int[] spells = {108, 108, 108, 108, 108, 199};
+        final int[] lands = {4, 4, 4, 4, 4, 57};
+        final StringBuilder csv = new StringBuilder("\ufeffname,CMC,Type,Set,board,maybeboard,tags,Notes\r\n");
+        for (final PaperCard c : all) {
+            final int color = CubePiles.colorOf(c) < 0 ? 5 : CubePiles.colorOf(c);
+            final boolean land = NoBasicsDeck.isLand(c);
+            final String tags;
+            if (!land && c.getRules().canBeCommander() && commanders.size() < 96) {
+                commanders.add(c);
+                tags = "Bulk Legend;commander";
+            } else if (!land && !c.getRules().canBeCommander() && rares.size() < 48) {
+                rares.add(c);
+                tags = "Rare Slot";
+            } else if ((land ? lands : spells)[color] > 0) {
+                (land ? lands : spells)[color]--;
+                tags = "Bulk Removal";
+            } else {
+                continue;
+            }
+            csv.append('"').append(c.getName().replace("\"", "\"\"")).append("\",\"3\",\"x\",\"").append(c.getEdition())
+                    .append("\",\"mainboard\",\"false\",\"").append(tags).append("\",\"dice \"\"hola\"\", y\nsigue\"\r\n");
+        }
+        // Lo que no es del cubo, y lo que Forge no tiene.
+        csv.append("\"Black Lotus\",\"0\",\"x\",\"LEA\",\"maybeboard\",\"true\",\"Rare Slot\",\"\"\r\n");
+        csv.append("\"Esta carta no existe\",\"0\",\"x\",\"\",\"mainboard\",\"false\",\"Commander\",\"\"\r\n");
+        return csv.toString();
+    }
+
+    private static CubeCobra.Imported importCsv(final String csv) {
+        File dir = null;
+        try {
+            dir = java.nio.file.Files.createTempDirectory("neo-cubecsv").toFile();
+            final File f = new File(dir, "Mi cubo (960).csv");
+            java.nio.file.Files.write(f.toPath(), csv.getBytes(StandardCharsets.UTF_8));
+            final CubeCobra.Imported out = CubeCobra.importFile(f);
+            f.delete();
+            return out;
+        } catch (final java.io.IOException e) {
+            check(false, "importar el CSV: " + e);
+            return null;
+        } finally {
+            if (dir != null) {
+                dir.delete();
+            }
+        }
+    }
+
+    private static int[] colorsIn(final List<PaperCard> pack) {
+        final int[] n = new int[6];
+        for (final PaperCard c : pack) {
+            n[CubePiles.colorOf(c) < 0 ? 5 : CubePiles.colorOf(c)]++;
+        }
+        return n;
+    }
+
+    /** De ese sobre: lo que lleva de esa lista. */
+    private static int from(final List<PaperCard> pack, final Set<String> names) {
+        int n = 0;
+        for (final PaperCard c : pack) {
+            n += names.contains(c.getName()) ? 1 : 0;
+        }
+        return n;
+    }
+
+    private static Set<String> names(final List<PaperCard> cards) {
+        final Set<String> out = new HashSet<>();
+        for (final PaperCard c : cards) {
+            out.add(c.getName());
+        }
+        return out;
+    }
+
+    private static void checkPiles() {
+        final List<PaperCard> commanders = new ArrayList<>();
+        final List<PaperCard> rares = new ArrayList<>();
+        final String csv = commanderCubeCsv(commanders, rares);
+        final CubeCobra.Imported in = importCsv(csv);
+        if (in == null) {
+            return;
+        }
+        // Dos caras y aventuras, con los dos nombres; y dos copias de una carta.
+        final CubeCobra.Imported faces = importCsv("name,Set,tags\nBrazen Borrower // Petty Theft,ELD,Rare Slot\n"
+                + "Delver of Secrets // Insectile Aberration,ISD,\nFire // Ice,,\nAzorius Guildgate,,\nAzorius Guildgate,,\n");
+        check(faces != null && faces.missing.isEmpty() && cube(faces.name).getCardPool().countAll() == 5,
+                "las cartas de dos nombres se encuentran, y las repetidas se quedan");
+        importCsv(csv);
+        final CustomLimited c = cube(in.name);
+        check(c != null && c.getCardPool().countAll() == 960 && in.missing.equals(List.of("Esta carta no existe")),
+                "el CSV se importa: " + (c == null ? 0 : c.getCardPool().countAll())
+                        + " cartas, sin el maybeboard, y dice la que Forge no tiene " + in.missing);
+        final CubePiles piles = CubePiles.of(c);
+        check(piles != null && piles.tagged && piles.packSize == 20 && piles.packs == 3 && piles.picks == 2
+                        && piles.mixedPerPack() == 7 && piles.sheets() == 48 && piles.maxPlayers() == 8,
+                "la receta sale de las etiquetas: 48 sobres de 20, 2 comandantes + 1 rara + 2 de cada color + 7");
+        if (piles == null) {
+            return;
+        }
+        final Set<String> cmd = names(commanders);
+        final Set<String> rare = names(rares);
+
+        // El cubo entero: cada carta una vez, y cada sobre con lo suyo.
+        boolean exact = true;
+        boolean shape = true;
+        int noLand = 0;
+        int plainMissing = 0;
+        final int rounds = 50;
+        final java.util.Random rnd = new java.util.Random(3);
+        for (int i = 0; i < rounds; i++) {
+            final Map<PaperCard, Integer> dealt = new HashMap<>();
+            for (final List<PaperCard> pack : piles.deal(48, rnd)) {
+                final List<PaperCard> bulk = new ArrayList<>();
+                int lands = 0;
+                for (final PaperCard card : pack) {
+                    dealt.merge(card, 1, Integer::sum);
+                    lands += NoBasicsDeck.isLand(card) ? 1 : 0;
+                    if (!cmd.contains(card.getName()) && !rare.contains(card.getName())) {
+                        bulk.add(card);
+                    }
+                }
+                final int[] n = colorsIn(bulk);
+                shape &= pack.size() == 20 && from(pack, cmd) == 2 && from(pack, rare) == 1;
+                for (int k = 0; k < 5; k++) {
+                    shape &= n[k] >= 2;
+                }
+                noLand += lands == 0 ? 1 : 0;
+            }
+            exact &= dealt.equals(count(c.getCardPool()));
+            final List<PaperCard> flat = new ArrayList<>(c.getCardPool().toFlatList());
+            java.util.Collections.shuffle(flat, rnd);
+            for (int p = 0; p < 48; p++) {
+                final int[] n = colorsIn(flat.subList(p * 20, p * 20 + 20));
+                plainMissing += n[0] * n[1] * n[2] * n[3] * n[4] == 0 ? 1 : 0;
+            }
+        }
+        check(exact, "los 48 sobres gastan el cubo entero, cada carta una vez");
+        check(shape, "y todos llevan 2 comandantes, 1 rara y dos o mas de cada color");
+        System.out.printf(Locale.ROOT, "    sobres sin tierra: %.0f%%; sin algun color, barajando todo junto: %.0f%%%n",
+                noLand * 100.0 / (48 * rounds), plainMissing * 100.0 / (48 * rounds));
+
+        // Un draft de verdad, de cuatro y de dos en dos.
+        final CubeOptions options = new CubeOptions(true, 4, false, true);
+        final NeoDraft d = DraftSeason.startDraft(DraftSeason.specOfCube(in.name, options));
+        boolean fresh = d != null && d.packs() == 3 && d.seats().size() == 3;
+        boolean twice = true;
+        int before = 0;
+        int guard = 0;
+        while (d != null && !d.isDone() && guard++ < 100) {
+            final List<PaperCard> pack = d.currentCards();
+            if (d.pickNumber() == 1) {
+                fresh &= pack.size() == 20 && from(pack, cmd) == 2 && from(pack, rare) == 1;
+            }
+            // La segunda de cada par sale del mismo sobre: es el de antes con una menos.
+            twice &= guard % 2 == 1 || pack.size() == before - 1;
+            before = pack.size();
+            d.pick(pack.get(0));
+        }
+        check(fresh && twice && guard == 60 && d != null && d.picked().size() == 60,
+                "draft de cuatro: tres sobres de 20, de dos en dos, 60 cartas (" + guard + " picks)");
+        if (d != null) {
+            forget();
+            final DeckGroup g = d.save(NAME);
+            final Map<PaperCard, Integer> used = new HashMap<>(count(d.picked().isEmpty() ? new forge.deck.CardPool()
+                    : g.getHumanDeck().get(DeckSection.Sideboard)));
+            boolean legal = CommanderDraft.is(g.getHumanDeck()) && g.getAiDecks().size() == 3;
+            for (final Deck deck : g.getAiDecks()) {
+                legal &= deck.has(DeckSection.Commander) && deck.get(DeckSection.Commander).countAll() >= 1
+                        && deck.getMain().countAll() + deck.get(DeckSection.Commander).countAll() >= 60;
+            }
+            for (final forge.deck.CardPool pool : d.rivalPools()) {
+                for (final Map.Entry<PaperCard, Integer> e : pool) {
+                    used.merge(e.getKey(), e.getValue(), Integer::sum);
+                }
+            }
+            int total = 0;
+            boolean single = true;
+            for (final int n : used.values()) {
+                total += n;
+                single &= n == 1;
+            }
+            check(legal && single && total == 240, "los rivales llevan su comandante y entre todos hay " + total
+                    + " cartas, ninguna repetida");
+        }
+
+        // Sin pedirlo, el mismo cubo se abre como siempre.
+        final NeoDraft plain = NeoDraft.startCube(in.name);
+        check(plain != null && plain.currentCards().size() == 15 && plain.packs() == 3 && plain.seats().size() == 7
+                && CubeOptions.DEFAULT.playersFor(c) == 8, "sin pedirlo, el mismo cubo son tres sobres de 15 para ocho, como siempre");
+
+        // La receta se retoca a mano y volver a importar no la pisa.
+        final File recipe = CubePiles.fileFor(CubeCobra.fileOf(c));
+        final List<String> lines = new ArrayList<>(forge.util.FileUtil.readFile(recipe));
+        java.util.Collections.replaceAll(lines, "Packs=3", "Packs=6");
+        java.util.Collections.replaceAll(lines, "PackSize=20", "PackSize=10");
+        java.util.Collections.replaceAll(lines, "PerColor=2", "PerColor=1");
+        java.util.Collections.replaceAll(lines, "Commander=2", "Commander=1");
+        forge.util.FileUtil.writeFile(recipe, lines);
+        importCsv(csv);
+        final CubePiles ten = CubePiles.of(cube(in.name));
+        final NeoDraft small = NeoDraft.startCube(in.name, new CubeOptions(true, 0, false, true));
+        check(ten != null && ten.packs == 6 && ten.packSize == 10 && ten.mixedPerPack() == 3 && ten.sheets() == 48
+                        && small != null && small.packs() == 6 && small.currentCards().size() == 10,
+                "retocada a sobres de 10 (1 + 1 + 1 de cada color + 3), volver a importar la respeta");
+        java.util.Collections.replaceAll(lines, "PackSize=10", "PackSize=4");
+        forge.util.FileUtil.writeFile(recipe, lines);
+        final CubePiles broken = CubePiles.of(cube(in.name));
+        check(broken != null && !broken.tagged && broken.packSize == 15,
+                "una receta que no cuadra no revienta: se reparte por colores");
+        check(CubeCobra.delete(cube(in.name)) && !recipe.exists(), "quitar el cubo se lleva su receta");
+
+        // Un cubo cualquiera, sin etiquetas: por colores, y con sus numeros.
+        final CubePiles legacy = CubePiles.of(cube("MTGO Legacy Cube"));
+        boolean even = legacy != null && !legacy.tagged && legacy.packs == 3 && legacy.packSize == 15 && legacy.picks == 1;
+        for (final List<PaperCard> pack : legacy == null ? List.<List<PaperCard>>of() : legacy.deal(24, rnd)) {
+            final int[] n = colorsIn(pack);
+            even &= pack.size() == 15 && Math.min(Math.min(Math.min(n[0], n[1]), Math.min(n[2], n[3])), n[4]) >= 2;
+        }
+        check(even, "un cubo de Forge sin etiquetas tambien: dos de cada color por sobre");
+        int able = 0;
+        int all = 0;
+        for (final CustomLimited any : NeoDraft.cubes()) {
+            final CubePiles p = CubePiles.of(any);
+            all++;
+            able += p == null ? 0 : 1;
+            final NeoDraft open = p == null ? null : NeoDraft.startCube(any.getName(), new CubeOptions(false, 0, false, true));
+            if (p != null && (open == null || open.currentCards().size() != p.packSize)) {
+                check(false, any.getName() + " no se abre por montones");
+            }
+        }
+        check(able > all / 2, able + " de los " + all + " cubos de Forge se pueden repartir asi, y todos esos se abren");
+    }
+
+    // ------------------------------------------------------------------
     //  Sin basicas gratis
     // ------------------------------------------------------------------
 
@@ -325,6 +579,9 @@ public final class CubeOptionsCheck {
                 play();
             }
         }
+        final NeoDraft both = NeoDraft.startCube(name, new CubeOptions(false, 4, true, true));
+        check(both != null && both.noBasics() && draft(both, true).getAiDecks().size() == 3,
+                "sin basicas y por montones a la vez");
         // Con pocas tierras no hay milagros, pero no puede reventar ni regalar basicas.
         final String dry = saveCube("zz-seco", "Cubo seco", desert(0.10, 0));
         final NeoDraft d = NeoDraft.startCube(dry, new CubeOptions(false, 0, true));

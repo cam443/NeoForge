@@ -1544,7 +1544,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // por el menu ni por la pantalla de eleccion.
             draft.startNewDraftCube(optionOf(args, "--draft-cube"), new forge.neo.draft.CubeOptions(
                     Boolean.getBoolean("neo.draft.cubeCommander"), Integer.getInteger("neo.draft.cubePlayers", 0),
-                    Boolean.getBoolean("neo.draft.cubeNoBasics")));
+                    Boolean.getBoolean("neo.draft.cubeNoBasics"), Boolean.getBoolean("neo.draft.cubePiles")));
         } else if (args.contains("--draft-run")) {
             // El marcador del evento en curso, si lo hay.
             final forge.neo.draft.DraftRun run = forge.neo.draft.DraftRun.current();
