@@ -309,7 +309,7 @@ public final class NeoDraft implements PackSource {
             }
         });
         try {
-            final BoosterDraft d = options.commander ? CommanderCubeDraft.create(piles)
+            final BoosterDraft d = options.commander ? CommanderCubeDraft.create(piles, options.houseRules ? HouseCommanders.forDraft() : null)
                     : options.noBasics ? NoBasicsDraft.create(piles)
                     : piles != null ? pileDraft(piles)
                     : BoosterDraft.createDraft(LimitedPoolType.Custom);
@@ -637,6 +637,12 @@ public final class NeoDraft implements PackSource {
         }
         if (noBasics()) {
             mine.getTags().add(NoBasicsDeck.TAG);
+        }
+        if (draft instanceof CommanderCubeDraft cube && cube.house != null) {
+            cube.house.mark(mine);
+            for (final Deck rival : ai) {
+                cube.house.mark(rival);
+            }
         }
         final DeckGroup group = new DeckGroup(name);
         group.setHumanDeck(mine);

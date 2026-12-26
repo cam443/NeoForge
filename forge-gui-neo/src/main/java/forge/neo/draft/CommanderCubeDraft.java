@@ -34,7 +34,11 @@ import forge.gamemodes.limited.LimitedPlayer;
  */
 final class CommanderCubeDraft extends PileDraft {
 
-    private CommanderCubeDraft() {
+    /** Las reglas de la casa de sus comandantes, o {@code null}. */
+    final HouseCommanders house;
+
+    private CommanderCubeDraft(final HouseCommanders house) {
+        this.house = house;
         isCommanderDraft = true;
     }
 
@@ -54,10 +58,11 @@ final class CommanderCubeDraft extends PileDraft {
      * ({@code NeoDraft.startCube}).
      *
      * @param piles los sobres por montones, o null para los de siempre
+     * @param house los comandantes con reglas de la casa, o null para las de siempre
      * @return null si el motor no ha podido montar el producto
      */
-    static CommanderCubeDraft create(final CubePiles piles) {
-        final CommanderCubeDraft d = new CommanderCubeDraft();
-        return d.open(piles) ? d : null;
+    static CommanderCubeDraft create(final CubePiles piles, final HouseCommanders house) {
+        final CommanderCubeDraft d = new CommanderCubeDraft(house);
+        return d.open(piles, house) ? d : null;
     }
 }

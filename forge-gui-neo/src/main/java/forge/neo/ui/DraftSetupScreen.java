@@ -115,10 +115,12 @@ public class DraftSetupScreen extends BorderPane {
     private final HBox cubePlayers = new HBox(6);
     private final Label cubeNote = new Label();
     /** Sobres por montones en vez de barajar todo junto ({@link CubePiles}). */
+    private final javafx.scene.control.CheckBox cubeHouse =
+            new javafx.scene.control.CheckBox(NeoText.get("draftNew.houseCommanders"));
     private final javafx.scene.control.CheckBox cubePiles =
             new javafx.scene.control.CheckBox(NeoText.get("draftNew.piles"));
     private final Label pilesNote = new Label();
-    private final VBox cubeBox = new VBox(6, cubePlayers, cubeCommander, cubeNoBasics, cubePiles, pilesNote, cubeNote);
+    private final VBox cubeBox = new VBox(6, cubePlayers, cubeCommander, cubeHouse, cubeNoBasics, cubePiles, pilesNote, cubeNote);
     /** El cubo para el que estan puestas las casillas, y si "Commander" la puso su receta. */
     private String preparedCube;
     private boolean commanderByRecipe;
@@ -224,6 +226,10 @@ public class DraftSetupScreen extends BorderPane {
         pager.fitTo(scroll, grid, UiScale.px(210), UiScale.px(50), 8);
 
         cubeCommander.getStyleClass().add("caption");
+        cubeHouse.getStyleClass().add("caption");
+        cubeHouse.setId("draft-house-commanders");
+        cubeHouse.setWrapText(true);
+        VBox.setMargin(cubeHouse, new Insets(0, 0, 0, 24));
         cubeNoBasics.getStyleClass().add("caption");
         cubeNoBasics.setId("draft-no-basics");
         cubePiles.getStyleClass().add("caption");
@@ -347,6 +353,10 @@ public class DraftSetupScreen extends BorderPane {
                 search.setText(name);
             }
             cubeNoBasics.setSelected(Boolean.getBoolean("neo.draft.cubeNoBasics"));
+            if (Boolean.getBoolean("neo.draft.cubeCommander")) {
+                cubeCommander.setSelected(true);
+                cubeHouse.setSelected(Boolean.getBoolean("neo.draft.cubeHouseRules"));
+            }
             // =cube: "Un cubo", con la barra de CubeCobra.
             switchMode(Mode.CUBE, modeButtons, modeButtons[4]);
             return;
@@ -431,7 +441,8 @@ public class DraftSetupScreen extends BorderPane {
     }
 
     private CubeOptions cubeOptions() {
-        return new CubeOptions(cubeCommander.isSelected(), players, cubeNoBasics.isSelected(), cubePiles.isSelected());
+        return new CubeOptions(cubeCommander.isSelected(), players, cubeNoBasics.isSelected(), cubePiles.isSelected(),
+                cubeHouse.isSelected());
     }
 
     /**
@@ -472,6 +483,8 @@ public class DraftSetupScreen extends BorderPane {
         cubeNote.setText(note);
         cubeNote.setVisible(!note.isEmpty());
         cubeNote.setManaged(!note.isEmpty());
+        cubeHouse.setVisible(cubeCommander.isSelected());
+        cubeHouse.setManaged(cubeCommander.isSelected());
         cubePiles.setVisible(piles != null);
         cubePiles.setManaged(piles != null);
         final boolean on = piles != null && cubePiles.isSelected();

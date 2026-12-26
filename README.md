@@ -130,6 +130,19 @@ It is off unless you turn it on, except for cubes that carry a recipe in their C
   edit (`Packs`, `PackSize`, `PicksAtATime`, `PerColor` and the slots), and importing the cube
   again keeps your numbers. For packs of 10: `Packs=6`, `PackSize=10`, `PerColor=1`, `Commander=1`.
 
+### House rules for Commander cubes
+
+Off by default. Tick **House rules** under *Commander cube* (Draft → *A cube*) and, in that draft:
+
+- Mono-colored legends have partner.
+- Every kind of partner counts as the same one (Partner, Partner with, Friends forever, Choose a
+  Background…): any two can pair, or one can take a Background. Two Backgrounds can't.
+- The five Nephilim are legendary in every zone. To change which creatures are, edit
+  `neo/cubes/legendary.txt` inside your data folder (created the first time you use the option),
+  one card name per line.
+
+The opponents draft and build with the same rules. Your other decks and formats don't change.
+
 ### Keyboard shortcuts
 
 Settings → *Keyboard* → *View and change* (or **H** during a game) opens the list of

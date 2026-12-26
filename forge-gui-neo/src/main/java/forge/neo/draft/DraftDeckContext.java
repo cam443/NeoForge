@@ -101,6 +101,7 @@ public final class DraftDeckContext implements DeckContext {
         count(deck.getMain());
         count(deck.get(DeckSection.Conspiracy));
         commanderDraft = CommanderDraft.is(deck);
+        house = commanderDraft ? HouseCommanders.of(deck) : null;
         if (commanderDraft) {
             // El comandante elegido sigue contando como tuyo, y los gratis
             // (el de la expansion: The Prismatic Piper en Commander Legends) se
@@ -126,6 +127,14 @@ public final class DraftDeckContext implements DeckContext {
 
     /** Si es un Commander Draft (ver {@link CommanderDraft}). */
     private boolean commanderDraft;
+
+    /** Sus comandantes con reglas de la casa, o {@code null}. */
+    private HouseCommanders house;
+
+    @Override
+    public PaperCard asCommander(final PaperCard card) {
+        return house == null ? card : house.dress(card);
+    }
 
     /** Los comandantes gratis que NO has draftado: no estan en el pool. */
     private final java.util.Set<String> freeOnly = new java.util.HashSet<>();
@@ -428,7 +437,7 @@ public final class DraftDeckContext implements DeckContext {
         }
         final Deck deck = humanDeck();
         final String lands = deck == null ? null : landSet(deck);
-        final List<PaperCard> drafted = new ArrayList<>(cards);
+        final List<PaperCard> drafted = new ArrayList<>(house == null ? cards : house.dress(cards));
         try {
             final forge.gamemodes.limited.CommanderDraftDeckBuilder builder;
             if (commanders != null && !commanders.isEmpty()) {
@@ -436,8 +445,8 @@ public final class DraftDeckContext implements DeckContext {
                     drafted.remove(c);
                 }
                 builder = new forge.gamemodes.limited.CommanderDraftDeckBuilder(drafted,
-                        new forge.gamemodes.limited.CommanderDeckColors(), commanders.get(0),
-                        commanders.size() > 1 ? commanders.get(1) : null);
+                        new forge.gamemodes.limited.CommanderDeckColors(), asCommander(commanders.get(0)),
+                        commanders.size() > 1 ? asCommander(commanders.get(1)) : null);
             } else {
                 // Sin comandante: se elige aqui y se le pasa ya elegido. El
                 // constructor sabe elegirlo solo, pero ese camino (el que los
@@ -463,7 +472,7 @@ public final class DraftDeckContext implements DeckContext {
             // pareja asi el mazo no se podria jugar. Se rehace con uno solo.
             final List<PaperCard> cmds = built.get(DeckSection.Commander).toFlatList();
             if (cmds.size() > 1 && !cmds.get(0).getRules().canBePartnerCommanders(cmds.get(1).getRules())) {
-                final List<PaperCard> again = new ArrayList<>(cards);
+                final List<PaperCard> again = new ArrayList<>(house == null ? cards : house.dress(cards));
                 again.remove(cmds.get(0));
                 // Sin companero de verdad: el constructor, si no le das uno,
                 // lo busca solo (selectPartner); aqui se le dice que no.
@@ -474,6 +483,9 @@ public final class DraftDeckContext implements DeckContext {
                         // uno solo
                     }
                 }.buildDeck(lands);
+            }
+            if (house != null && built != null) {
+                house.undress(built);
             }
             return built;
         } catch (final RuntimeException e) {

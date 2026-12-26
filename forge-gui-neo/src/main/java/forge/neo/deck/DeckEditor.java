@@ -2349,7 +2349,7 @@ public final class DeckEditor {
         }
         final List<PaperCard> now = commanders();
         return now.size() == 1 && !now.get(0).getName().equals(card.getName())
-                && deckFormat().isLegalCommander(card.getRules()) && !acceptsPartner(card);
+                && canCommand(card) && !acceptsPartner(card);
     }
 
     public boolean addSecondCommander(final PaperCard picked) {
@@ -2405,7 +2405,7 @@ public final class DeckEditor {
         // no habia forma de ponerlo: ni desde el catalogo ni pegando una lista.
         // El mazo se quedaba en "is missing a signature spell" para siempre.
         final boolean spell = isSignatureSpell(card);
-        if (!spell && !deckFormat().isLegalCommander(card.getRules())) {
+        if (!spell && !canCommand(card)) {
             return false;
         }
         // Y tienes que TENERLO. Por el catalogo no puede colarse — solo ensenya
@@ -2716,13 +2716,19 @@ public final class DeckEditor {
         return amount - left;
     }
 
+    /** Si esa carta puede mandar aqui: la regla del motor, con las de la casa si las hay. */
+    public boolean canCommand(final PaperCard card) {
+        return card != null && deckFormat().isLegalCommander(format.asCommander(card).getRules());
+    }
+
     /** Si el comandante actual admite a este de companyero (regla del motor). */
     private boolean acceptsPartner(final PaperCard candidate) {
         final List<PaperCard> current = deck.getCommanders();
         if (current.size() != 1) {
             return false;
         }
-        return current.get(0).getRules().canBePartnerCommanders(candidate.getRules());
+        return format.asCommander(current.get(0)).getRules()
+                .canBePartnerCommanders(format.asCommander(candidate).getRules());
     }
 
     public void removeCommander(final PaperCard card) {
@@ -3766,7 +3772,19 @@ public final class DeckEditor {
         }
         final String key = cmd.toString();
         if (!key.equals(cachedIdentityKey)) {
-            cachedIdentity = deckFormat().isLegalCardForCommanderPredicate(cmd);
+            final List<PaperCard> seen = new ArrayList<>();
+            for (final PaperCard c : cmd) {
+                seen.add(format.asCommander(c));
+            }
+            final Predicate<PaperCard> base = deckFormat().isLegalCardForCommanderPredicate(seen);
+            // El motor deja ver tambien a quien puede ser su companero.
+            cachedIdentity = card -> {
+                if (base.test(card)) {
+                    return true;
+                }
+                final PaperCard house = format.asCommander(card);
+                return house != card && base.test(house);
+            };
             cachedIdentityKey = key;
         }
         return withWildColors(cachedIdentity, cmd);
@@ -3915,7 +3933,7 @@ public final class DeckEditor {
             final boolean fits = spell
                     ? c.getRules() != null && c.getRules().canBeSignatureSpell()
                             && df.isLegalCard(c)
-                    : df.isLegalCommander(c.getRules());
+                    : canCommand(c);
             if (!fits) {
                 continue;
             }

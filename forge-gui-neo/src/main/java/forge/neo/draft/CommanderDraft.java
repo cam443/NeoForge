@@ -99,7 +99,7 @@ public final class CommanderDraft {
      * ilegal cualquier draft. Se mira sin ella, que es lo que se juega.
      */
     public static String problem(final Deck deck) {
-        final Deck played = new Deck(deck, deck.getName());
+        final Deck played = new Deck(HouseCommanders.forPlay(deck), deck.getName());
         played.getOrCreate(DeckSection.Sideboard).clear();
         return GameType.CommanderDraft.getDeckFormat().getDeckConformanceProblem(played);
     }
@@ -131,7 +131,7 @@ public final class CommanderDraft {
 
     /** Con sus conspiraciones en la zona de mando, como {@code LimitedMatch.register}. */
     private static RegisteredPlayer seat(final Deck deck) {
-        final RegisteredPlayer out = RegisteredPlayer.forCommander(deck);
+        final RegisteredPlayer out = RegisteredPlayer.forCommander(HouseCommanders.forPlay(deck));
         out.assignConspiracies();
         return out;
     }

@@ -40,16 +40,24 @@ public final class CubeOptions {
     public final boolean noBasics;
     /** Sobres por montones ({@link CubePiles}); en un cubo que no se deja, los de siempre. */
     public final boolean piles;
+    /** Comandantes con reglas de la casa ({@link HouseCommanders}). Solo con {@link #commander}. */
+    public final boolean houseRules;
 
     public CubeOptions(final boolean commander, final int players, final boolean noBasics) {
         this(commander, players, noBasics, false);
     }
 
     public CubeOptions(final boolean commander, final int players, final boolean noBasics, final boolean piles) {
+        this(commander, players, noBasics, piles, false);
+    }
+
+    public CubeOptions(final boolean commander, final int players, final boolean noBasics, final boolean piles,
+                       final boolean houseRules) {
         this.commander = commander;
         this.players = players <= 0 ? 0 : Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, players));
         this.noBasics = noBasics && !commander;
         this.piles = piles;
+        this.houseRules = houseRules && commander;
     }
 
     /** Las cartas que abre cada jugador: sobres por cartas de cada sobre. */
@@ -115,10 +123,10 @@ public final class CubeOptions {
     //  Para guardarlo con una temporada (DraftSeason.specOfCube)
     // ------------------------------------------------------------------
 
-    /** "1", "0", "0p4", "0p2d", "1p4s"...: el primer caracter es el de siempre. */
+    /** "1", "0", "0p4", "0p2d", "1p4s", "1sh"...: el primer caracter es el de siempre. */
     String flags() {
         return (commander ? "1" : "0") + (players == 0 ? "" : "p" + players) + (noBasics ? "d" : "")
-                + (piles ? "s" : "");
+                + (piles ? "s" : "") + (houseRules ? "h" : "");
     }
 
     static CubeOptions fromFlags(final String flags) {
@@ -131,6 +139,6 @@ public final class CubeOptions {
             players = flags.charAt(p + 1) - '0';
         }
         return new CubeOptions(flags.charAt(0) == '1', players, flags.indexOf('d') >= 0,
-                flags.indexOf('s') >= 0);
+                flags.indexOf('s') >= 0, flags.indexOf('h') >= 0);
     }
 }

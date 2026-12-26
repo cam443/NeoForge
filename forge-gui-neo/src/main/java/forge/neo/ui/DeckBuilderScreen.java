@@ -3387,7 +3387,7 @@ public class DeckBuilderScreen extends StackPane {
 
         CardActionMenu.Action commander = null;
         if (editor.usesCommander()
-                && (editor.deckFormat().isLegalCommander(card.getRules())
+                && (editor.canCommand(card)
                         || editor.isSignatureSpell(card))) {
             // En Oathbreaker la misma entrada sirve para los dos huecos, y dice
             // cual: "Hacer comandante" sobre un instantaneo no se entiende.
@@ -4711,7 +4711,7 @@ public class DeckBuilderScreen extends StackPane {
             // sobre un Counterspell no se entiende, y apagada seria mentira.
             final boolean spell = editor.isSignatureSpell(card);
             final boolean can = spell
-                    || editor.deckFormat().isLegalCommander(card.getRules());
+                    || editor.canCommand(card);
             actions.add(new CardActionMenu.Action(
                     NeoText.get(spell ? "deck.makeSignature" : "deck.makeCommander"),
                     can ? null : NeoText.get("deck.cannotCommand",

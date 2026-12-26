@@ -133,6 +133,15 @@ public interface DeckContext {
         return false;
     }
 
+    /**
+     * La carta como la ve el motor en este contexto: la misma, salvo en un
+     * cubo con reglas de la casa ({@code forge.neo.draft.HouseCommanders}). Solo
+     * para preguntarle si puede mandar o con quien se junta, nunca para guardarla.
+     */
+    default PaperCard asCommander(PaperCard card) {
+        return card;
+    }
+
     default String conformanceProblem(Deck deck) {
         final String base = deckFormat().getDeckConformanceProblem(deck);
         if (base != null) {

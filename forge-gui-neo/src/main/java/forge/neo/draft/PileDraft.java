@@ -28,6 +28,11 @@ class PileDraft extends BoosterDraft {
      * @return false si el motor no ha podido montar el producto
      */
     final boolean open(final CubePiles piles) {
+        return open(piles, null);
+    }
+
+    /** Igual, con las cartas de los sobres vestidas con las reglas de la casa, o {@code null}. */
+    final boolean open(final CubePiles piles, final HouseCommanders house) {
         if (!generateProduct()) {
             return false;
         }
@@ -42,6 +47,12 @@ class PileDraft extends BoosterDraft {
                 product.add(next);
             }
             setDoublePick(piles.picks == 2 ? DraftOptions.DoublePick.ALWAYS : DraftOptions.DoublePick.NEVER);
+        }
+        if (house != null) {
+            for (int i = 0; i < product.size(); i++) {
+                final IUnOpenedProduct pack = product.get(i);
+                product.set(i, () -> house.dress(pack.get()));
+            }
         }
         initializeBoosters();
         return true;
