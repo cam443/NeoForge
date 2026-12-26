@@ -254,6 +254,11 @@ a regular Forge installation.
 > `install`, so the POMs left in `~/.m2` keep `${revision}` unresolved and the modules can't be
 > consumed in isolation. With `-am` it resolves from the reactor.
 
+**Without installing anything:** on GitHub, the **Windows** workflow builds a ready-to-play folder
+on every push that changes the program. Open the run in the **Actions** tab and download
+`NeoForge-windows-x64` from **Artifacts** (you need to be signed in). Builds made on a fork don't
+offer in-game updates, because those would replace them with the official release.
+
 With no arguments, `NeoMain` lists the decks. With `ui` it opens the window. There is also a
 family of checkers that run **headless** (`deckcheck`, `draftcheck`, `questcheck`,
 `tutorialcheck`, `lobbycheck`, `tournamentcheck`…), which is how a Forge rebase is verified

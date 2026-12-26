@@ -1,0 +1,88 @@
+name: Windows
+
+# Compila NeoForge para Windows en las maquinas de GitHub, lo prueba ya
+# empaquetado y deja la carpeta con el NeoForge.exe como artefacto: se baja, se
+# descomprime y se juega. Igual que linux.yml y macos.yml, menos el borrador de
+# release.
+#
+# Ademas del boton (que GitHub solo ensenya si este fichero esta en la rama
+# principal), se lanza solo al subir cambios del programa a cualquier rama.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - "forge-gui-neo/**"
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+
+# Si se sube otra vez a la misma rama, la compilacion de antes ya no interesa.
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # El commit de Forge sobre el que se ha probado este codigo. El MISMO que en
+  # linux.yml y macos.yml: se suben los tres a la vez cuando se rebasa.
+  FORGE_REF: adde6b7fc9d842add3fe0cfb99856257df3e618d
+  # La version NO va aqui: windows/empaquetar.sh la lee de <neo.version> del pom.
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      # En un fork, sin el aviso de version nueva: su "Actualizar ahora" baja la
+      # release oficial y la pondria encima de esta compilacion.
+      SIN_AVISO_VERSION: ${{ github.repository != 'AdrianLopez98/NeoForge' && '1' || '' }}
+    steps:
+      # Antes de bajar nada: sin CRLF, y con las rutas largas de Forge.
+      - name: Preparar git
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Compilar y empaquetar
+        run: bash windows/empaquetar.sh
+
+      - name: Probar el paquete
+        timeout-minutes: 30
+        run: bash windows/probar.sh
+
+      # La carpeta suelta, no un .zip: GitHub ya la comprime al bajarla, y asi
+      # no sale un zip dentro de otro.
+      - name: Subir NeoForge
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeoForge-windows-x64
+          path: _windows/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Subir capturas y registros
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pruebas-windows-x64
+          path: |
+            _windows/out/*.png
+            _windows/out/*.log
+          retention-days: 14
