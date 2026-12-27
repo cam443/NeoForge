@@ -27,11 +27,11 @@ import forge.util.FileUtil;
  * <p>Los montones:
  * <ul>
  *   <li>los <b>huecos fijos</b> ("Commander", "Rare Slot"): las cartas con esa
- *       etiqueta en CubeCobra. Lo que sobra de ellos se queda en la caja;</li>
+ *       etiqueta en CubeCobra. Las que sobran van al mezclado;</li>
  *   <li>uno por <b>color</b>, por <b>identidad</b> de color: Avacyn's Pilgrim es
  *       dorada y una tierra que solo da blanco es blanca;</li>
  *   <li>el <b>mezclado</b>: doradas, incoloras y las demas tierras, mas las que
- *       sobran de cada color.</li>
+ *       sobran de cada color y de cada hueco fijo.</li>
  * </ul>
  *
  * <p>Cuantas sobran de cada color no se pregunta, sale de la cuenta: con el
@@ -247,9 +247,12 @@ public final class CubePiles {
             }
         }
         for (final Map.Entry<String, Integer> e : slots.entrySet()) {
-            fit = Math.min(fit, slotPiles.get(e.getKey()).size() / e.getValue());
+            final int size = slotPiles.get(e.getKey()).size();
+            all += size;
+            fit = Math.min(fit, size / e.getValue());
         }
-        return Math.min(fit, all / loose);
+        // Lo que sobra de cada monton va al mezclado: lo que manda es el cubo entero.
+        return Math.min(fit, all / packSize);
     }
 
     // ------------------------------------------------------------------
@@ -270,10 +273,13 @@ public final class CubePiles {
         for (int i = 0; i < count; i++) {
             out.add(new ArrayList<PaperCard>(packSize));
         }
-        for (final Map.Entry<String, Integer> e : slots.entrySet()) {
-            dealPile(shuffled(slotPiles.get(e.getKey()), rnd), e.getValue(), out);
-        }
         final List<PaperCard> rest = new ArrayList<>(mixed);
+        for (final Map.Entry<String, Integer> e : slots.entrySet()) {
+            final List<PaperCard> slot = shuffled(slotPiles.get(e.getKey()), rnd);
+            final int keep = sheets * e.getValue();
+            dealPile(slot.subList(0, keep), e.getValue(), out);
+            rest.addAll(slot.subList(keep, slot.size()));
+        }
         for (final List<PaperCard> pile : colorPiles) {
             final List<PaperCard> color = shuffled(pile, rnd);
             final int keep = sheets * perColor;

@@ -125,7 +125,7 @@ It is off unless you turn it on, except for cubes that carry a recipe in their C
   export it as CSV and use *From a file…*. A cube with commanders gets 3 packs of 20, two picks
   at a time: 2 `Commander`, 1 `Rare Slot`, 2 of each color and 7 mixed.
 - Colors go by color identity. Gold, colorless and other lands form the mixed pile, together with
-  the cards of each color that the packs don't need.
+  the cards of each color, and the tagged cards, that the packs don't need.
 - The numbers live in `neo/cubes/<cube>.piles`, inside your data folder. It is a text file you can
   edit (`Packs`, `PackSize`, `PicksAtATime`, `PerColor` and the slots), and importing the cube
   again keeps your numbers. For packs of 10: `Packs=6`, `PackSize=10`, `PerColor=1`, `Commander=1`.
